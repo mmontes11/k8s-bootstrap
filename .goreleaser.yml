@@ -11,6 +11,15 @@ builds:
     goarch:
       - amd64
       - arm64
+  - id: talos-config
+    main: ./cmd/talos-config
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
 archives:
   - format: binary
-    name_template: "kubeadm-join-config_{{ .Version }}_{{ .Arch }}"  
+    name_template: "{{ .Binary }}_{{ .Version }}_{{ .Arch }}"  

@@ -66,8 +66,9 @@ run: lint ## Run a controller from your host.
 ##@ Build
 
 .PHONY: build
-build: ## Build binary.
+build: ## Build binaries.
 	$(GO) build -o bin/kubeadm-join-config cmd/kubeadm-join-config/*.go
+	$(GO) build -o bin/talos-config cmd/talos-config/*.go
 
 ##@ Dependencies
 
