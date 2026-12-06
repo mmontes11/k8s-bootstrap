@@ -7,13 +7,6 @@ apt upgrade -y
 
 apt purge -y systemd-timesyncd
 
-# Includes the Ubuntu equivalents of the Talos system extensions configured on
-# the current nodes (k8s-management config/talos.yaml), so an Ubuntu node is a
-# drop-in replacement for a Talos node:
-#   siderolabs/btrfs            -> btrfs-progs
-#   siderolabs/iscsi-tools      -> open-iscsi
-#   siderolabs/qemu-guest-agent -> qemu-guest-agent
-#   siderolabs/util-linux-tools -> util-linux
 pkgs=(
   apt-transport-https
   btrfs-progs
@@ -33,6 +26,7 @@ pkgs=(
   jq
   libseccomp2
   lsb-release
+  lvm2
   net-tools
   nfs-common
   open-iscsi
