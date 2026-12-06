@@ -14,7 +14,7 @@ The workload cluster is bootstrapped by [Flux](https://fluxcd.io/) using the [k8
 
 ### System compatibility
 
-This Kubernetes installation has been verified on Ubuntu 24.04.
+This Kubernetes installation has been verified on Ubuntu 24.04 and 26.04.
 
 ### Node preparation
 
@@ -73,7 +73,6 @@ Run the following commands to upgrade containerd and kubelet in a worker node:
 ```bash
 sudo \
 UPGRADE="1" \
-CONTAINERD_VERSION="2.4.1-2~ubuntu.24.04~noble" \
 bash scripts/containerd.sh
 
 sudo \

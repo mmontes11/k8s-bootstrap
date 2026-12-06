@@ -15,7 +15,21 @@ if [ -z "$ARCH" ]; then
   exit 1
 fi
 
-CONTAINERD_VERSION=${CONTAINERD_VERSION:-2.4.1-2~ubuntu.24.04~noble}
+# The containerd.io packages are built per Ubuntu release and the version
+# string embeds the release (e.g. 2.4.1-2~ubuntu.24.04~noble), so the default
+# depends on the host release. Override with CONTAINERD_VERSION.
+OS_CODENAME=$(. /etc/os-release && echo "$VERSION_CODENAME")
+if [ -z "${CONTAINERD_VERSION:-}" ]; then
+  case "$OS_CODENAME" in
+    noble)    CONTAINERD_VERSION="2.4.1-2~ubuntu.24.04~noble" ;;
+    resolute) CONTAINERD_VERSION="2.4.1-2~ubuntu.26.04~resolute" ;;
+    *)
+      echo "🛑 No default containerd.io version for Ubuntu release '$OS_CODENAME'"
+      echo "Set CONTAINERD_VERSION to the containerd.io version built for this release"
+      exit 1
+      ;;
+  esac
+fi
 
 if [ -n "${UPGRADE:-}" ]; then
   echo "🛑 Stopping kubelet..."
