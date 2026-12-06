@@ -30,25 +30,12 @@ kubeadm-join-config --config-path ./config/kubeadm-join.storage.yaml \
   --label-value storage \
   --taint node.mmontes.io/storage
 
-# GPU worker: drop-in replacement for the Talos compute-xlarge node. The node
-# is named "gpu" but keeps the compute-xlarge label and taint so that existing
-# workloads (TopoLVM, GPU operator operands, AI workloads) schedule on it
-# without changes.
-kubeadm-join-config --config-path ./config/kubeadm-join.gpu.yaml \
-  --api-server-endpoint $API_SERVER_ENDPOINT \
-  --token $TOKEN \
-  --ca-cert-hash $CA_CERT_HASH \
-  --label-key node.mmontes.io/type \
-  --label-value compute-xlarge \
-  --taint node.mmontes.io/type=compute-xlarge
-
 cat << EOF
 
 Generated join configuration files: 
 - 'config/kubeadm-join.compute.yaml'
 - 'config/kubeadm-join.compute-small.yaml'
 - 'config/kubeadm-join.storage.yaml'
-- 'config/kubeadm-join.gpu.yaml'
 
 Copy these file to each worker node and run this command to join the cluster:
 
