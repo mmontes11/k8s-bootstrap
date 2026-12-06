@@ -37,6 +37,10 @@ help: ## Display this help.
 test: ## Run unit tests.
 	$(GO) test ./pkg/...
 
+.PHONY: e2e
+e2e: ## Run end-to-end tests. Requires Docker and talosctl.
+	$(GO) test ./test/e2e/... -count=1 -timeout 30m
+
 ##@ Lint
 
 .PHONY: lint
