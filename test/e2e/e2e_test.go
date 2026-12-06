@@ -37,8 +37,8 @@ var _ = Describe("talos-config", func() {
 
 		By("reporting its progress the way the script did")
 		Expect(result.stdout).To(ContainSubstring("Using temporary directory: "))
-		Expect(result.stdout).To(ContainSubstring("Copying config files to remote node: " + controlPlane))
-		Expect(result.stdout).To(ContainSubstring("Config files copied successfully to " + controlPlane))
+		Expect(result.stdout).To(ContainSubstring("Copying config files to remote node: " + env.targetNodeIP))
+		Expect(result.stdout).To(ContainSubstring("Config files copied successfully to " + env.targetNodeIP))
 		Expect(result.stdout).To(
 			ContainSubstring("Patching kubeconfig-in-cluster ConfigMap to use " + controlPlane + ":6443 ..."))
 		Expect(result.stdout).To(ContainSubstring("configmap/kubeconfig-in-cluster patched"))
@@ -114,9 +114,9 @@ var _ = Describe("talos-config", func() {
 
 	Context("target node failures", func() {
 		It("fails when the target node is unreachable", func() {
-			result := runTool("TARGET_NODE=127.0.0.2")
+			result := runTool("TARGET_NODE=" + env.unreachableNode)
 			Expect(result.exitCode).To(Equal(1))
-			Expect(result.stderr).To(ContainSubstring("Error connecting to 127.0.0.2"))
+			Expect(result.stderr).To(ContainSubstring("Error connecting to " + env.unreachableNode))
 		})
 
 		It("fails when the target host key is not recorded in known_hosts", func() {
@@ -192,7 +192,7 @@ func baseToolEnv() []string {
 		"TALOSCONFIG=" + env.talosconfig,
 		"KUBECONFIG=" + env.kubeconfig,
 		"TALOS_CONTROLPLANE=" + controlPlane,
-		"TARGET_NODE=" + controlPlane,
+		"TARGET_NODE=" + env.targetNodeIP,
 		"KUBELET_EXTRA_ARGS=" + extraArgs,
 	}
 }
