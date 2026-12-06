@@ -8,21 +8,21 @@ CA_CERT_HASH="sha256:$(openssl x509 -pubkey -in /etc/kubernetes/pki/ca.crt | ope
 
 echo "Generating kubeadm-join.yaml config..."
 
-kboost kubeadm-config --config-path ./config/kubeadm-join.compute.yaml \
+kboot kubeadm-config --config-path ./config/kubeadm-join.compute.yaml \
   --api-server-endpoint $API_SERVER_ENDPOINT \
   --token $TOKEN \
   --ca-cert-hash $CA_CERT_HASH \
   --label-key node.mmontes.io/type \
   --label-value compute
 
-kboost kubeadm-config --config-path ./config/kubeadm-join.compute-small.yaml \
+kboot kubeadm-config --config-path ./config/kubeadm-join.compute-small.yaml \
   --api-server-endpoint $API_SERVER_ENDPOINT \
   --token $TOKEN \
   --ca-cert-hash $CA_CERT_HASH \
   --label-key node.mmontes.io/type \
   --label-value compute-small
 
-kboost kubeadm-config --config-path ./config/kubeadm-join.storage.yaml \
+kboot kubeadm-config --config-path ./config/kubeadm-join.storage.yaml \
   --api-server-endpoint $API_SERVER_ENDPOINT \
   --token $TOKEN \
   --ca-cert-hash $CA_CERT_HASH \

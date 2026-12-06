@@ -65,13 +65,13 @@ RUN_FLAGS ?= \
 	--taint=node.mmontes.io/storage
 .PHONY: run
 run: lint ## Run a command from your host.
-	$(GO) run ./cmd/kboost kubeadm-config $(RUN_FLAGS)
+	$(GO) run ./cmd/kboot kubeadm-config $(RUN_FLAGS)
 
 ##@ Build
 
 .PHONY: build
-build: ## Build the kboost binary.
-	$(GO) build -o bin/kboost ./cmd/kboost
+build: ## Build the kboot binary.
+	$(GO) build -o bin/kboot ./cmd/kboot
 
 ##@ Dependencies
 
