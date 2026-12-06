@@ -3,7 +3,7 @@
 set -euo pipefail
 
 # Renew the kubelet client certificate on a worker node that was provisioned
-# with scripts/talos-config.sh.
+# with talos-config.
 #
 # Background
 # ----------
