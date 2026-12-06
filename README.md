@@ -14,7 +14,7 @@ The workload cluster is bootstrapped by [Flux](https://fluxcd.io/) using the [k8
 
 ### System compatibility
 
-This Kubernetes installation has been verified on Ubuntu 24.04 and 26.04.
+This Kubernetes installation has been verified on Ubuntu 26.04.
 
 ### Node preparation
 
