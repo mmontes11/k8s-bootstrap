@@ -23,7 +23,6 @@ INSTALL_SCRIPTS=(
   "scripts/swap.sh"
   "scripts/network.sh"
   "scripts/storage.sh"
-  "scripts/topolvm.sh"
   "scripts/containerd.sh"
   "scripts/kubernetes.sh"
 )
