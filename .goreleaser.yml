@@ -2,17 +2,8 @@ version: 2
 changelog:
   use: github-native
 builds:
-  - id: kubeadm-join-config
-    main: ./cmd/kubeadm-join-config
-    env:
-      - CGO_ENABLED=0
-    goos:
-      - linux
-    goarch:
-      - amd64
-      - arm64
-  - id: talos-config
-    main: ./cmd/talos-config
+  - id: kboost
+    main: ./cmd/kboost
     env:
       - CGO_ENABLED=0
     goos:

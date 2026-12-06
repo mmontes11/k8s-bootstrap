@@ -164,7 +164,7 @@ func freshHome(env *e2eEnv, withKnownHosts bool) string {
 // runTool runs the command under test with the suite environment plus the
 // given KEY=VALUE overrides.
 func runTool(overrides ...string) toolResult {
-	cmd := exec.Command(env.binPath)
+	cmd := exec.Command(env.binPath, "talos-config")
 	cmd.Env = append(baseToolEnv(), overrides...)
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout
