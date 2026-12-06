@@ -1,6 +1,7 @@
-// talos-config generates the kubelet configuration files an Ubuntu node needs
-// to join a Talos control-plane, copies them to the target node, and patches
-// the kubeconfig-in-cluster ConfigMap to use the control-plane API server.
+// The talos-config command generates the kubelet configuration files an Ubuntu
+// node needs to join a Talos control-plane, copies them to the target node, and
+// patches the kubeconfig-in-cluster ConfigMap to use the control-plane API
+// server.
 //
 // It is a drop-in replacement for the former scripts/talos-config.sh: its
 // inputs are the TALOS_CONTROLPLANE, TARGET_NODE and KUBELET_EXTRA_ARGS
@@ -30,6 +31,7 @@ import (
 	talosclient "github.com/siderolabs/talos/pkg/machinery/client"
 	clientconfig "github.com/siderolabs/talos/pkg/machinery/client/config"
 	talosk8s "github.com/siderolabs/talos/pkg/machinery/resources/k8s"
+	"github.com/spf13/cobra"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 	"golang.org/x/crypto/ssh/knownhosts"
@@ -46,7 +48,18 @@ import (
 // object in; the ConfigMap patch keeps it in sync the same way.
 const lastAppliedAnnotation = "kubectl.kubernetes.io/last-applied-configuration"
 
-func main() {
+// newTalosConfigCmd builds the talos-config command.
+func newTalosConfigCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "talos-config",
+		Short: "Generate the kubelet configuration files for a node joining a Talos control-plane",
+		Run: func(_ *cobra.Command, _ []string) {
+			runTalosConfig()
+		},
+	}
+}
+
+func runTalosConfig() {
 	// Fatal errors keep the former script's stderr contract: "Error: <message>",
 	// without timestamps.
 	log.SetFlags(0)

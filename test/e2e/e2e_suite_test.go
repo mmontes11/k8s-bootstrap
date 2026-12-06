@@ -124,7 +124,7 @@ func provision() (*e2eEnv, error) {
 
 	env := &e2eEnv{
 		workDir:         workDir,
-		binPath:         filepath.Join(workDir, "talos-config"),
+		binPath:         filepath.Join(workDir, "kboost"),
 		homeDir:         filepath.Join(workDir, "home"),
 		talosconfig:     filepath.Join(workDir, "talosconfig"),
 		talosconfigOrig: filepath.Join(workDir, "talosconfig-original"),
@@ -191,7 +191,7 @@ func buildBinary(env *e2eEnv) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command("go", "build", "-o", env.binPath, "./cmd/talos-config")
+	cmd := exec.Command("go", "build", "-o", env.binPath, "./cmd/kboost")
 	cmd.Dir = repoRoot
 	out, err := cmd.CombinedOutput()
 	if err != nil {

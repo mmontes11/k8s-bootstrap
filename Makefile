@@ -64,15 +64,14 @@ RUN_FLAGS ?= \
 	--label-value=compute \
 	--taint=node.mmontes.io/storage
 .PHONY: run
-run: lint ## Run a controller from your host.
-	$(GO) run cmd/kubeadm-join-config/*.go $(RUN_FLAGS)
+run: lint ## Run a command from your host.
+	$(GO) run ./cmd/kboost kubeadm-config $(RUN_FLAGS)
 
 ##@ Build
 
 .PHONY: build
-build: ## Build binaries.
-	$(GO) build -o bin/kubeadm-join-config cmd/kubeadm-join-config/*.go
-	$(GO) build -o bin/talos-config cmd/talos-config/*.go
+build: ## Build the kboost binary.
+	$(GO) build -o bin/kboost ./cmd/kboost
 
 ##@ Dependencies
 

@@ -56,7 +56,7 @@ Generate the Kubernetes configuration files from the Talos control-plane and cop
 TALOS_CONTROLPLANE=<host> \
 TARGET_NODE=<host> \
 KUBELET_EXTRA_ARGS="--node-labels=node.mmontes.io/type=<type> --register-with-taints=node.mmontes.io/type=<type>:NoSchedule" \
-talos-config
+kboost talos-config
 ```
 
 Run this command __in the target node__ to join the cluster:
