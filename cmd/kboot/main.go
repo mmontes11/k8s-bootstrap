@@ -1,4 +1,4 @@
-// kboost is the Kubernetes bootstrap toolkit: a single CLI gluing the commands
+// kboot is the Kubernetes bootstrap toolkit: a single CLI gluing the commands
 // this repository provides.
 package main
 
@@ -9,7 +9,7 @@ import (
 )
 
 var rootCmd = &cobra.Command{
-	Use:          "kboost",
+	Use:          "kboot",
 	Short:        "Kubernetes bootstrap toolkit",
 	SilenceUsage: true,
 }

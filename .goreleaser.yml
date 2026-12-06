@@ -2,8 +2,8 @@ version: 2
 changelog:
   use: github-native
 builds:
-  - id: kboost
-    main: ./cmd/kboost
+  - id: kboot
+    main: ./cmd/kboot
     env:
       - CGO_ENABLED=0
     goos:
