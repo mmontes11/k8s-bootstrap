@@ -1,7 +1,7 @@
 // Package e2e runs the talos-config command end to end against a real Talos
 // control-plane cluster provisioned with Docker, an SSH/SFTP target node
-// simulated by a container, and the kubeconfig-in-cluster ConfigMap the Talos
-// bootstrap creates.
+// simulated by a container attached to a dedicated Docker network, and the
+// kubeconfig-in-cluster ConfigMap the Talos bootstrap creates.
 //
 // The suite requires Docker and talosctl on the machine running it. All
 // credentials (SSH keys, Talos and Kubernetes certificates) are generated at
@@ -34,9 +34,14 @@ const (
 	// clusterName is the fixed name of the Docker Talos cluster; a pre-clean
 	// step removes leftovers of previous runs before provisioning.
 	clusterName = "talos-config-e2e"
-	// controlPlane is the address the suite publishes the Kubernetes API, the
-	// Talos API and the target node SSH daemon on.
+	// controlPlane is the address the suite publishes the Kubernetes API and
+	// the Talos API on.
 	controlPlane = "127.0.0.1"
+	// sshNetworkName is the Docker network the container simulating the target
+	// node joins: the command reaches its SSH port through the address Docker
+	// assigns on that network, so the suite never publishes a host port and
+	// cannot collide with an SSH daemon already listening on the machine.
+	sshNetworkName = clusterName + "-ssh"
 	// alpineImage is the base image of the containers simulating the target
 	// node and generating the test SSH keys.
 	alpineImage = "alpine:3.20"
@@ -79,6 +84,8 @@ type e2eEnv struct {
 	kubeconfig      string
 	kubeconfigOrig  string
 	sshdContainer   string
+	targetNodeIP    string
+	unreachableNode string
 	clientset       *kubernetes.Clientset
 }
 
@@ -150,23 +157,30 @@ func provision() (*e2eEnv, error) {
 	return env, nil
 }
 
-// deprovision destroys the cluster, removes the containers and the temporary
-// directory created by provision.
+// deprovision removes the containers and networks of the run, destroys the
+// cluster and deletes the temporary directory created by provision.
 func deprovision(env *e2eEnv) {
-	runQuiet("talosctl", "cluster", "destroy", "--name", clusterName)
 	runQuiet("docker", "rm", "-f", env.sshdContainer)
+	runQuiet("docker", "network", "rm", sshNetworkName)
+	runQuiet("talosctl", "cluster", "destroy", "--name", clusterName)
 	_ = os.RemoveAll(env.workDir)
 }
 
-// cleanLeftovers removes the containers of a previous run, if any, so the
-// cluster can be recreated and the published ports are free.
+// cleanLeftovers removes the cluster, containers, networks and state of a
+// previous run, if any, so the suite can provision a fresh environment.
 func cleanLeftovers() error {
+	runQuiet("talosctl", "cluster", "destroy", "--name", clusterName)
 	out, err := exec.Command("docker", "ps", "-aq", "--filter", "name="+clusterName).Output()
 	if err != nil {
 		return err
 	}
 	for _, id := range splitLines(string(out)) {
 		_ = exec.Command("docker", "rm", "-f", id).Run()
+	}
+	runQuiet("docker", "network", "rm", sshNetworkName)
+	runQuiet("docker", "network", "rm", clusterName)
+	if home, homeErr := os.UserHomeDir(); homeErr == nil {
+		_ = os.RemoveAll(filepath.Join(home, ".talos", "clusters", clusterName))
 	}
 	return nil
 }
@@ -356,6 +370,9 @@ func prepareTargetNode(env *e2eEnv) error {
 	if err := startSSHD(env); err != nil {
 		return err
 	}
+	if err := resolveTargetNodeIP(env); err != nil {
+		return err
+	}
 	if err := recordHostKey(env); err != nil {
 		return err
 	}
@@ -389,10 +406,15 @@ func generateClientKey(env *e2eEnv) error {
 	return os.Chmod(privateKey, 0o600)
 }
 
-// startSSHD starts the container simulating the target node. It installs
+// startSSHD starts the container simulating the target node on a dedicated
+// Docker network, without publishing any host port: the command reaches its
+// SSH port through the address Docker assigns on that network. It installs
 // OpenSSH with the SFTP subsystem, generates its host key inside the
 // container and runs sshd in the foreground.
 func startSSHD(env *e2eEnv) error {
+	if out, err := exec.Command("docker", "network", "create", sshNetworkName).CombinedOutput(); err != nil {
+		return errWithOutput(err, out)
+	}
 	script := `set -e; ` +
 		`apk add --no-cache openssh-server openssh-sftp-server >/dev/null; ` +
 		`install -d -m 755 -o root -g root /var/empty; ` +
@@ -402,10 +424,31 @@ func startSSHD(env *e2eEnv) error {
 		`chmod 700 /root/.ssh; ` +
 		`exec /usr/sbin/sshd -D -e -h /etc/ssh/host_ed25519`
 	cmd := exec.Command("docker", "run", "-d", "--name", env.sshdContainer,
-		"-p", "22:22", alpineImage, "sh", "-c", script)
+		"--network", sshNetworkName, alpineImage, "sh", "-c", script)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return errWithOutput(err, out)
 	}
+	return nil
+}
+
+// resolveTargetNodeIP reads the address Docker assigned the target node
+// container on its network — the address the command connects to — and derives
+// an address on the same subnet that no container uses, for the spec
+// exercising an unreachable target node.
+func resolveTargetNodeIP(env *e2eEnv) error {
+	out, err := exec.Command("docker", "inspect", "-f",
+		"{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}", env.sshdContainer).CombinedOutput()
+	if err != nil {
+		return errWithOutput(err, out)
+	}
+	addresses := splitLines(string(out))
+	if len(addresses) == 0 || strings.Count(addresses[0], ".") != 3 {
+		return fmt.Errorf("no IPv4 address found for container %s", env.sshdContainer)
+	}
+	env.targetNodeIP = addresses[0]
+	octets := strings.Split(env.targetNodeIP, ".")
+	octets[len(octets)-1] = "99"
+	env.unreachableNode = strings.Join(octets, ".")
 	return nil
 }
 
@@ -421,7 +464,7 @@ func recordHostKey(env *e2eEnv) error {
 		return errors.New("empty host key copied from the target node")
 	}
 	knownHosts := filepath.Join(env.homeDir, ".ssh", "known_hosts")
-	return os.WriteFile(knownHosts, []byte(controlPlane+" "+line+"\n"), 0o644)
+	return os.WriteFile(knownHosts, []byte(env.targetNodeIP+" "+line+"\n"), 0o644)
 }
 
 // authorizeClientKey pushes the generated client public key into the target
