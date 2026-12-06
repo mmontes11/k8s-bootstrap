@@ -63,25 +63,7 @@ jobs:
         run: make build
 
   test:
-    name: Unit tests
-    runs-on: ubuntu-latest
-    needs: detect-noop
-    if: ${{ needs.detect-noop.outputs.noop != 'true' }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: "go.mod"
-          cache: true
-
-      - name: Test
-        run: make test
-
-  e2e:
-    name: E2E tests
+    name: Tests
     runs-on: ubuntu-latest
     needs: detect-noop
     if: ${{ needs.detect-noop.outputs.noop != 'true' }}
@@ -104,5 +86,5 @@ jobs:
             -o /tmp/talosctl
           sudo install -m 0755 /tmp/talosctl /usr/local/bin/talosctl
 
-      - name: E2E tests
-        run: make e2e
+      - name: Test
+        run: make test
