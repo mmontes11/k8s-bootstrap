@@ -20,6 +20,57 @@ func TestJoinConfiguration(t *testing.T) {
 			wantErr:    true,
 		},
 		{
+			name: "only api-server-endpoint",
+			options: []Option{
+				WithAPIServerEndpoint("10.0.0.20:6443"),
+			},
+			wantConfig: "",
+			wantErr:    true,
+		},
+		{
+			name: "only token",
+			options: []Option{
+				WithToken("token"),
+			},
+			wantConfig: "",
+			wantErr:    true,
+		},
+		{
+			name: "only ca-cert-hash",
+			options: []Option{
+				WithCACertHash("sha256:hash"),
+			},
+			wantConfig: "",
+			wantErr:    true,
+		},
+		{
+			name: "api-server-endpoint and token",
+			options: []Option{
+				WithAPIServerEndpoint("10.0.0.20:6443"),
+				WithToken("token"),
+			},
+			wantConfig: "",
+			wantErr:    true,
+		},
+		{
+			name: "api-server-endpoint and ca-cert-hash",
+			options: []Option{
+				WithAPIServerEndpoint("10.0.0.20:6443"),
+				WithCACertHash("sha256:hash"),
+			},
+			wantConfig: "",
+			wantErr:    true,
+		},
+		{
+			name: "token and ca-cert-hash",
+			options: []Option{
+				WithToken("token"),
+				WithCACertHash("sha256:hash"),
+			},
+			wantConfig: "",
+			wantErr:    true,
+		},
+		{
 			name: "mandatory opts",
 			options: []Option{
 				WithAPIServerEndpoint("10.0.0.20:6443"),
@@ -67,6 +118,56 @@ nodeRegistration:
     value: unix:///run/containerd/containerd.sock
   - name: node-labels
     value: "node.mmontes.io/type=compute"
+`,
+			wantErr: false,
+		},
+		{
+			name: "label key only",
+			options: []Option{
+				WithAPIServerEndpoint("10.0.0.20:6443"),
+				WithToken("token"),
+				WithCACertHash("sha256:hash"),
+				WithLabel("node.mmontes.io/type", ""),
+			},
+			wantConfig: `apiVersion: kubeadm.k8s.io/v1beta4
+kind: JoinConfiguration
+caCertPath: /etc/kubernetes/pki/ca.crt
+discovery:
+  bootstrapToken:
+    apiServerEndpoint: "10.0.0.20:6443"
+    token: "token"
+    caCertHashes:
+    - "sha256:hash"
+nodeRegistration:
+  criSocket: unix:///run/containerd/containerd.sock
+  kubeletExtraArgs:
+  - name: container-runtime-endpoint
+    value: unix:///run/containerd/containerd.sock
+`,
+			wantErr: false,
+		},
+		{
+			name: "label value only",
+			options: []Option{
+				WithAPIServerEndpoint("10.0.0.20:6443"),
+				WithToken("token"),
+				WithCACertHash("sha256:hash"),
+				WithLabel("", "compute"),
+			},
+			wantConfig: `apiVersion: kubeadm.k8s.io/v1beta4
+kind: JoinConfiguration
+caCertPath: /etc/kubernetes/pki/ca.crt
+discovery:
+  bootstrapToken:
+    apiServerEndpoint: "10.0.0.20:6443"
+    token: "token"
+    caCertHashes:
+    - "sha256:hash"
+nodeRegistration:
+  criSocket: unix:///run/containerd/containerd.sock
+  kubeletExtraArgs:
+  - name: container-runtime-endpoint
+    value: unix:///run/containerd/containerd.sock
 `,
 			wantErr: false,
 		},
