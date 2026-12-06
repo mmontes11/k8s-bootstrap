@@ -5,6 +5,7 @@ package talosconfig
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"text/template"
@@ -17,8 +18,18 @@ const (
 
 // NewKubeletConfiguration renders the KubeletConfiguration file copied to
 // /var/lib/kubelet/config.yaml in the target node. clusterDomain and clusterDNS
-// are the values read from the Talos control-plane kubeletconfig.
-func NewKubeletConfiguration(clusterDomain, clusterDNS string) (string, error) {
+// are the values read from the Talos control-plane kubeletconfig; clusterDNS is
+// rendered as an indented JSON array, the way talosctl -o jsonpath renders it.
+func NewKubeletConfiguration(clusterDomain string, clusterDNS []string) (string, error) {
+	if clusterDNS == nil {
+		clusterDNS = []string{}
+	}
+
+	clusterDNSJSON, err := json.MarshalIndent(clusterDNS, "", "    ")
+	if err != nil {
+		return "", fmt.Errorf("error rendering clusterDNS: %v", err)
+	}
+
 	tpl := createTpl("kubelet-configuration", `kind: KubeletConfiguration
 apiVersion: kubelet.config.k8s.io/v1beta1
 authentication:
@@ -39,7 +50,7 @@ serverTLSBootstrap: true
 `)
 
 	buf := new(bytes.Buffer)
-	if err := tpl.Execute(buf, struct{ ClusterDomain, ClusterDNS string }{clusterDomain, clusterDNS}); err != nil {
+	if err := tpl.Execute(buf, struct{ ClusterDomain, ClusterDNS string }{clusterDomain, string(clusterDNSJSON)}); err != nil {
 		return "", fmt.Errorf("error rendering kubelet configuration: %v", err)
 	}
 	return buf.String(), nil
@@ -81,9 +92,15 @@ func RewriteServer(content, talosControlPlane string) string {
 }
 
 // RewriteConfigMapURLs replaces the in-cluster API server URL of the
-// kubeconfig-in-cluster ConfigMap with the Talos control-plane API server.
-func RewriteConfigMapURLs(content, talosControlPlane string) string {
-	return strings.ReplaceAll(content, "https://127.0.0.1:7445", fmt.Sprintf("https://%s:6443", talosControlPlane))
+// kubeconfig-in-cluster ConfigMap with the Talos control-plane API server. The
+// input map is not modified; a rewritten copy is returned.
+func RewriteConfigMapURLs(data map[string]string, talosControlPlane string) map[string]string {
+	server := fmt.Sprintf("https://%s:6443", talosControlPlane)
+	rewritten := make(map[string]string, len(data))
+	for key, value := range data {
+		rewritten[key] = strings.ReplaceAll(value, "https://127.0.0.1:7445", server)
+	}
+	return rewritten
 }
 
 func createTpl(name, t string) *template.Template {
