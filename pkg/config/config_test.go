@@ -99,6 +99,35 @@ nodeRegistration:
 			wantErr: false,
 		},
 		{
+			name: "taint with value",
+			options: []Option{
+				WithAPIServerEndpoint("10.0.0.20:6443"),
+				WithToken("token"),
+				WithCACertHash("sha256:hash"),
+				WithTaint("node.mmontes.io/type=compute-xlarge"),
+			},
+			wantConfig: `apiVersion: kubeadm.k8s.io/v1beta4
+kind: JoinConfiguration
+caCertPath: /etc/kubernetes/pki/ca.crt
+discovery:
+  bootstrapToken:
+    apiServerEndpoint: "10.0.0.20:6443"
+    token: "token"
+    caCertHashes:
+    - "sha256:hash"
+nodeRegistration:
+  criSocket: unix:///run/containerd/containerd.sock
+  kubeletExtraArgs:
+  - name: container-runtime-endpoint
+    value: unix:///run/containerd/containerd.sock
+  taints:
+  - key: "node.mmontes.io/type"
+    value: "compute-xlarge"
+    effect: "NoSchedule"
+`,
+			wantErr: false,
+		},
+		{
 			name: "label and taint",
 			options: []Option{
 				WithAPIServerEndpoint("10.0.0.20:6443"),

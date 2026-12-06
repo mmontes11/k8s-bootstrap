@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"strings"
 	"text/template"
 )
 
@@ -37,6 +38,13 @@ func WithLabel(labelKey, labelValue string) Option {
 func WithTaint(taint string) Option {
 	return func(o *Options) {
 		o.Taint = taint
+		// Accept both "key" and "key=value" forms; the value is optional.
+		if key, value, found := strings.Cut(taint, "="); found {
+			o.TaintKey = key
+			o.TaintValue = value
+		} else {
+			o.TaintKey = taint
+		}
 	}
 }
 
@@ -47,6 +55,8 @@ type Options struct {
 	LabelKey          string
 	LabelValue        string
 	Taint             string
+	TaintKey          string
+	TaintValue        string
 }
 
 func NewJoinConfig(joinOpts ...Option) (string, error) {
@@ -78,7 +88,10 @@ nodeRegistration:
     {{- end }}
     {{- if .Taint }}
   taints:
-  - key: "{{ .Taint }}"
+  - key: "{{ .TaintKey }}"
+    {{- if .TaintValue }}
+    value: "{{ .TaintValue }}"
+    {{- end }}
     effect: "NoSchedule"
     {{- end }}
 `)
