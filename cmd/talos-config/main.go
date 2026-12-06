@@ -15,11 +15,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/cosi-project/runtime/pkg/resource"
 	"github.com/cosi-project/runtime/pkg/safe"
@@ -44,13 +47,18 @@ import (
 const lastAppliedAnnotation = "kubectl.kubernetes.io/last-applied-configuration"
 
 func main() {
+	// Fatal errors keep the former script's stderr contract: "Error: <message>",
+	// without timestamps.
+	log.SetFlags(0)
+	log.SetPrefix("Error: ")
+
 	talosControlPlane := os.Getenv("TALOS_CONTROLPLANE")
 	if talosControlPlane == "" {
-		fatalf("TALOS_CONTROLPLANE environment variable is required.")
+		log.Fatalf("TALOS_CONTROLPLANE environment variable is required.")
 	}
 	targetNode := os.Getenv("TARGET_NODE")
 	if targetNode == "" {
-		fatalf("TARGET_NODE environment variable is required.")
+		log.Fatalf("TARGET_NODE environment variable is required.")
 	}
 	kubeletExtraArgs := os.Getenv("KUBELET_EXTRA_ARGS")
 
@@ -59,64 +67,62 @@ func main() {
 	// match it.
 	currentServer := kubeconfigServer()
 	if currentServer != fmt.Sprintf("https://%s:6443", talosControlPlane) {
-		fatalf("Current kubectl context server (%s) does not match TALOS_CONTROLPLANE (%s)",
+		log.Fatalf("Current kubectl context server (%s) does not match TALOS_CONTROLPLANE (%s)",
 			currentServer, talosControlPlane)
 	}
 	talosCfg, err := clientconfig.Open("")
 	if err != nil {
-		fatalf("%v", err)
+		log.Fatalf("%v", err)
 	}
 	currentTalos := talosEndpoint(talosCfg)
 	if currentTalos != talosControlPlane {
-		fatalf("Current talosctl endpoint (%s) does not match TALOS_CONTROLPLANE (%s)",
+		log.Fatalf("Current talosctl endpoint (%s) does not match TALOS_CONTROLPLANE (%s)",
 			currentTalos, talosControlPlane)
 	}
 
 	configDir, err := os.MkdirTemp("", "")
 	if err != nil {
-		fatalf("Error creating temporary directory: %v", err)
+		log.Fatalf("Error creating temporary directory: %v", err)
 	}
 	fmt.Printf("Using temporary directory: %s\n", configDir)
 
-	talosClient, err := talosclient.New(context.Background(), talosclient.WithConfig(talosCfg))
+	// Interrupting the command cancels the API calls it has in flight.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	talosClient, err := talosclient.New(ctx, talosclient.WithConfig(talosCfg))
 	if err != nil {
-		fatalf("Error creating Talos client: %v", err)
+		log.Fatalf("Error creating Talos client: %v", err)
 	}
 	defer func() { _ = talosClient.Close() }()
 
-	fetchFile(talosClient, "/etc/kubernetes/kubeconfig-kubelet", filepath.Join(configDir, "kubelet.conf"))
-	fetchFile(talosClient, "/etc/kubernetes/bootstrap-kubeconfig", filepath.Join(configDir, "bootstrap-kubelet.conf"))
-	fetchFile(talosClient, "/etc/kubernetes/pki/ca.crt", filepath.Join(configDir, "ca.crt"))
+	fetchFile(ctx, talosClient, "/etc/kubernetes/kubeconfig-kubelet", filepath.Join(configDir, "kubelet.conf"))
+	fetchFile(ctx, talosClient, "/etc/kubernetes/bootstrap-kubeconfig", filepath.Join(configDir, "bootstrap-kubelet.conf"))
+	fetchFile(ctx, talosClient, "/etc/kubernetes/pki/ca.crt", filepath.Join(configDir, "ca.crt"))
 
 	for _, name := range []string{"kubelet.conf", "bootstrap-kubelet.conf"} {
 		rewriteServer(filepath.Join(configDir, name), talosControlPlane)
 	}
 
-	clusterDomain, clusterDNS := kubeletConfig(talosClient)
+	clusterDomain, clusterDNS := kubeletConfig(ctx, talosClient)
 
 	kubeletConfiguration, err := talosconfig.NewKubeletConfiguration(clusterDomain, clusterDNS)
 	if err != nil {
-		fatalf("Error generating kubelet configuration: %v", err)
+		log.Fatalf("Error generating kubelet configuration: %v", err)
 	}
 	writeFile(filepath.Join(configDir, "config.yaml"), kubeletConfiguration)
 
 	kubeletServiceDropIn, err := talosconfig.NewKubeletServiceDropIn(kubeletExtraArgs)
 	if err != nil {
-		fatalf("Error generating kubelet service drop-in: %v", err)
+		log.Fatalf("Error generating kubelet service drop-in: %v", err)
 	}
 	writeFile(filepath.Join(configDir, "20-talos.conf"), kubeletServiceDropIn)
 
 	copyToNode(configDir, targetNode)
 
 	fmt.Printf("Patching kubeconfig-in-cluster ConfigMap to use %s:6443 ...\n", talosControlPlane)
-	patchConfigMap(talosControlPlane)
+	patchConfigMap(ctx, talosControlPlane)
 	fmt.Println("ConfigMap patched successfully.")
-}
-
-// fatalf prints the error and exits, the way the script's set -e did.
-func fatalf(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "Error: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // kubeconfigServer returns the API server of the current kubectl context, the
@@ -128,7 +134,7 @@ func kubeconfigServer() string {
 	)
 	rawConfig, err := clientConfig.RawConfig()
 	if err != nil {
-		fatalf("Error reading kubeconfig: %v", err)
+		log.Fatalf("Error reading kubeconfig: %v", err)
 	}
 	kubectlContext, ok := rawConfig.Contexts[rawConfig.CurrentContext]
 	if !ok {
@@ -145,11 +151,11 @@ func kubeconfigServer() string {
 // context, the same value talosctl config info reports.
 func talosEndpoint(cfg *clientconfig.Config) string {
 	if cfg.Context == "" {
-		fatalf("no talosctl context is set")
+		log.Fatalf("no talosctl context is set")
 	}
 	talosContext, ok := cfg.Contexts[cfg.Context]
 	if !ok {
-		fatalf("talosctl context %q not found", cfg.Context)
+		log.Fatalf("talosctl context %q not found", cfg.Context)
 	}
 	if len(talosContext.Endpoints) == 0 {
 		return ""
@@ -158,21 +164,21 @@ func talosEndpoint(cfg *clientconfig.Config) string {
 }
 
 // fetchFile copies a file from the Talos control-plane node to a local path.
-func fetchFile(talosClient *talosclient.Client, remotePath, localPath string) {
+func fetchFile(ctx context.Context, talosClient *talosclient.Client, remotePath, localPath string) {
 	file, err := os.Create(localPath)
 	if err != nil {
-		fatalf("Error creating %s: %v", localPath, err)
+		log.Fatalf("Error creating %s: %v", localPath, err)
 	}
 	defer func() { _ = file.Close() }()
 
-	stream, err := talosClient.Read(context.Background(), remotePath)
+	stream, err := talosClient.Read(ctx, remotePath)
 	if err != nil {
-		fatalf("Error reading %s from control plane: %v", remotePath, err)
+		log.Fatalf("Error reading %s from control plane: %v", remotePath, err)
 	}
 	defer func() { _ = stream.Close() }()
 
 	if _, err := io.Copy(file, stream); err != nil {
-		fatalf("Error reading %s from control plane: %v", remotePath, err)
+		log.Fatalf("Error reading %s from control plane: %v", remotePath, err)
 	}
 }
 
@@ -180,7 +186,7 @@ func fetchFile(talosClient *talosclient.Client, remotePath, localPath string) {
 func rewriteServer(path, talosControlPlane string) {
 	content, err := os.ReadFile(path)
 	if err != nil {
-		fatalf("Error reading %s: %v", path, err)
+		log.Fatalf("Error reading %s: %v", path, err)
 	}
 	writeFile(path, talosconfig.RewriteServer(string(content), talosControlPlane))
 }
@@ -188,18 +194,18 @@ func rewriteServer(path, talosControlPlane string) {
 // writeFile writes the given content to a path.
 func writeFile(path, content string) {
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		fatalf("Error writing %s: %v", path, err)
+		log.Fatalf("Error writing %s: %v", path, err)
 	}
 }
 
 // kubeletConfig reads the cluster domain and DNS servers from the Talos
 // control-plane kubeletconfig.
-func kubeletConfig(talosClient *talosclient.Client) (string, []string) {
+func kubeletConfig(ctx context.Context, talosClient *talosclient.Client) (string, []string) {
 	metadata := resource.NewMetadata(talosk8s.NamespaceName, talosk8s.KubeletConfigType,
 		talosk8s.KubeletID, resource.VersionUndefined)
-	kubeletConfig, err := safe.StateGet[*talosk8s.KubeletConfig](context.Background(), talosClient.COSI, metadata)
+	kubeletConfig, err := safe.StateGet[*talosk8s.KubeletConfig](ctx, talosClient.COSI, metadata)
 	if err != nil {
-		fatalf("Error reading kubeletconfig from control plane: %v", err)
+		log.Fatalf("Error reading kubeletconfig from control plane: %v", err)
 	}
 	return kubeletConfig.TypedSpec().ClusterDomain, kubeletConfig.TypedSpec().ClusterDNS
 }
@@ -211,17 +217,17 @@ func copyToNode(configDir, targetNode string) {
 
 	sshClient, err := dialSSH(targetNode)
 	if err != nil {
-		fatalf("Error connecting to %s: %v", targetNode, err)
+		log.Fatalf("Error connecting to %s: %v", targetNode, err)
 	}
 	defer func() { _ = sshClient.Close() }()
 
 	session, err := sshClient.NewSession()
 	if err != nil {
-		fatalf("Error opening session to %s: %v", targetNode, err)
+		log.Fatalf("Error opening session to %s: %v", targetNode, err)
 	}
 	output, err := session.CombinedOutput("mkdir -p /etc/kubernetes/pki /var/lib/kubelet /usr/lib/systemd/system/kubelet.service.d")
 	if err != nil {
-		fatalf("Error creating directories on %s: %v: %s", targetNode, err, strings.TrimSpace(string(output)))
+		log.Fatalf("Error creating directories on %s: %v: %s", targetNode, err, strings.TrimSpace(string(output)))
 	}
 	// The command already ran and the remote may have closed the channel, so
 	// closing the session is best-effort cleanup.
@@ -229,7 +235,7 @@ func copyToNode(configDir, targetNode string) {
 
 	sftpClient, err := sftp.NewClient(sshClient)
 	if err != nil {
-		fatalf("Error opening SFTP connection to %s: %v", targetNode, err)
+		log.Fatalf("Error opening SFTP connection to %s: %v", targetNode, err)
 	}
 	defer func() { _ = sftpClient.Close() }()
 
@@ -329,53 +335,53 @@ func sshAuthMethods(home string) (methods []ssh.AuthMethod, cleanup func(), err 
 func uploadFile(sftpClient *sftp.Client, local, remote string) {
 	source, err := os.Open(local)
 	if err != nil {
-		fatalf("Error opening %s: %v", local, err)
+		log.Fatalf("Error opening %s: %v", local, err)
 	}
 	defer func() { _ = source.Close() }()
 
 	destination, err := sftpClient.OpenFile(remote, os.O_WRONLY|os.O_CREATE|os.O_TRUNC)
 	if err != nil {
-		fatalf("Error uploading %s to %s: %v", local, remote, err)
+		log.Fatalf("Error uploading %s to %s: %v", local, remote, err)
 	}
 
 	if _, err := io.Copy(destination, source); err != nil {
-		fatalf("Error uploading %s to %s: %v", local, remote, err)
+		log.Fatalf("Error uploading %s to %s: %v", local, remote, err)
 	}
 	if err := destination.Close(); err != nil {
-		fatalf("Error uploading %s to %s: %v", local, remote, err)
+		log.Fatalf("Error uploading %s to %s: %v", local, remote, err)
 	}
 	if err := sftpClient.Chmod(remote, 0o644); err != nil {
-		fatalf("Error uploading %s to %s: %v", local, remote, err)
+		log.Fatalf("Error uploading %s to %s: %v", local, remote, err)
 	}
 }
 
 // patchConfigMap replaces the in-cluster API server URL of the
 // kubeconfig-in-cluster ConfigMap with the Talos control-plane API server.
-func patchConfigMap(talosControlPlane string) {
+func patchConfigMap(ctx context.Context, talosControlPlane string) {
 	clientConfig := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
 		clientcmd.NewDefaultClientConfigLoadingRules(),
 		&clientcmd.ConfigOverrides{},
 	)
 	restConfig, err := clientConfig.ClientConfig()
 	if err != nil {
-		fatalf("Error loading kubeconfig: %v", err)
+		log.Fatalf("Error loading kubeconfig: %v", err)
 	}
 	clientset, err := kubernetes.NewForConfig(restConfig)
 	if err != nil {
-		fatalf("Error creating Kubernetes client: %v", err)
+		log.Fatalf("Error creating Kubernetes client: %v", err)
 	}
 
 	configMaps := clientset.CoreV1().ConfigMaps("kube-system")
-	configMap, err := configMaps.Get(context.Background(), "kubeconfig-in-cluster", metav1.GetOptions{})
+	configMap, err := configMaps.Get(ctx, "kubeconfig-in-cluster", metav1.GetOptions{})
 	if err != nil {
-		fatalf("Error reading kubeconfig-in-cluster ConfigMap: %v", err)
+		log.Fatalf("Error reading kubeconfig-in-cluster ConfigMap: %v", err)
 	}
 
 	configMap.Data = talosconfig.RewriteConfigMapURLs(configMap.Data, talosControlPlane)
 	setLastAppliedAnnotation(configMap)
 
-	if _, err := configMaps.Update(context.Background(), configMap, metav1.UpdateOptions{}); err != nil {
-		fatalf("Error updating kubeconfig-in-cluster ConfigMap: %v", err)
+	if _, err := configMaps.Update(ctx, configMap, metav1.UpdateOptions{}); err != nil {
+		log.Fatalf("Error updating kubeconfig-in-cluster ConfigMap: %v", err)
 	}
 	fmt.Println("configmap/kubeconfig-in-cluster patched")
 }
@@ -394,7 +400,7 @@ func setLastAppliedAnnotation(configMap *corev1.ConfigMap) {
 
 	recorded, err := runtime.DefaultUnstructuredConverter.ToUnstructured(record)
 	if err != nil {
-		fatalf("Error recording last applied configuration: %v", err)
+		log.Fatalf("Error recording last applied configuration: %v", err)
 	}
 	stringifyResourceVersion(recorded)
 
@@ -407,7 +413,7 @@ func setLastAppliedAnnotation(configMap *corev1.ConfigMap) {
 
 	annotation, err := json.Marshal(recorded)
 	if err != nil {
-		fatalf("Error recording last applied configuration: %v", err)
+		log.Fatalf("Error recording last applied configuration: %v", err)
 	}
 
 	if configMap.Annotations == nil {
