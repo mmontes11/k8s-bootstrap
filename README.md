@@ -73,6 +73,7 @@ Run the following commands to upgrade containerd and kubelet in a worker node:
 ```bash
 sudo \
 UPGRADE="1" \
+CONTAINERD_VERSION="2.4.1-2~ubuntu.26.04~resolute" \
 bash scripts/containerd.sh
 
 sudo \
