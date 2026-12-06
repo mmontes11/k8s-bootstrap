@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/mmontes11/k8s-bootstrap/pkg/config"
+	"github.com/mmontes11/k8s-bootstrap/pkg/kubeadmconfig"
 )
 
 var (
@@ -36,19 +36,19 @@ func main() {
 		os.Exit(1)
 	}
 
-	opts := []config.Option{
-		config.WithAPIServerEndpoint(apiServerEndpoint),
-		config.WithToken(token),
-		config.WithCACertHash(caCertHash),
+	opts := []kubeadmconfig.Option{
+		kubeadmconfig.WithAPIServerEndpoint(apiServerEndpoint),
+		kubeadmconfig.WithToken(token),
+		kubeadmconfig.WithCACertHash(caCertHash),
 	}
 	if labelKey != "" && labelValue != "" {
-		opts = append(opts, config.WithLabel(labelKey, labelValue))
+		opts = append(opts, kubeadmconfig.WithLabel(labelKey, labelValue))
 	}
 	if taint != "" {
-		opts = append(opts, config.WithTaint(taint))
+		opts = append(opts, kubeadmconfig.WithTaint(taint))
 	}
 
-	joinConfig, err := config.NewJoinConfig(opts...)
+	joinConfig, err := kubeadmconfig.NewJoinConfig(opts...)
 	if err != nil {
 		fmt.Printf("Error getting join configuration: %v\n", err)
 		os.Exit(1)
