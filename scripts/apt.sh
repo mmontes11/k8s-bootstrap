@@ -2,6 +2,8 @@
 
 set -euo pipefail
 
+source ./scripts/lib.sh
+
 apt update
 apt upgrade -y
 
