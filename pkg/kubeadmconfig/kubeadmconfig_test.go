@@ -1,4 +1,4 @@
-package config
+package kubeadmconfig
 
 import (
 	"testing"
