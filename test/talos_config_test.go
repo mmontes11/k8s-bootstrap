@@ -1,4 +1,4 @@
-package e2e
+package test
 
 import (
 	"context"
@@ -18,7 +18,7 @@ import (
 
 const (
 	// extraArgs is the KUBELET_EXTRA_ARGS value the happy-path run uses.
-	extraArgs = "--node-labels=e2e=test"
+	extraArgs = "--node-labels=test=test"
 	// lastAppliedAnnotation is the annotation kubectl apply records.
 	lastAppliedAnnotation = "kubectl.kubernetes.io/last-applied-configuration"
 )
@@ -148,7 +148,7 @@ var _ = Describe("talos-config", func() {
 
 // freshHome creates an empty fake HOME, optionally seeded with the recorded
 // host key, for the specs that exercise SSH credential failures.
-func freshHome(env *e2eEnv, withKnownHosts bool) string {
+func freshHome(env *testEnv, withKnownHosts bool) string {
 	home := filepath.Join(GinkgoT().TempDir(), "home")
 	if err := os.MkdirAll(filepath.Join(home, ".ssh"), 0o700); err != nil {
 		Fail(err.Error())
