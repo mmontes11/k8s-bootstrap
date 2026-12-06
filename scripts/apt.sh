@@ -37,6 +37,7 @@ pkgs=(
   sed
   socat
   systemd
+  thin-provisioning-tools
   util-linux
   vim
   wget
