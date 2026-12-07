@@ -55,7 +55,7 @@ Migrate the homelab nodes from Talos to **Ubuntu 26.04 provisioned by `mmontes11
 
 - **NEG-001**: The Ubuntu GPU node is provisioned **manually** (k8s-bootstrap) instead of CAPI, because `kubeadm join` against a `TalosControlPlane` requires `kubeadm-config`/`kubelet-config` ConfigMaps and kubeadm RBAC objects that Talos never creates (LAB-423: works only after out-of-band seeding, a DIY integration upstream neither documents nor supports). Node lifecycle loses CAPI automation (machine sets, automated rollouts) for that node.
 - **NEG-002**: Migrated nodes lose Talos's immutable, declaratively-managed OS and its built-in hardening; OS maintenance (apt upgrades, kernel updates, reboots) becomes a manual/GitOps-owned responsibility.
-- **NEG-003**: The driver DaemonSet still builds/loads against the host kernel — kernel upgrades may require a matching gpu-operator driver variant. OS and driver remain coupled at the kernel level, just far more loosely than on Talos.
+- **NEG-003**: The conventional driver container compiles kernel modules against the *running* host kernel and pulls matching headers/tooling from the distro repos — kernel upgrades and driver-image availability stay coupled (precompiled containers remove the compile but are limited to validated kernel/branch combinations; on 26.04 that is kernel 7.0 / R595 only today). OS and driver remain coupled at the kernel level, just far more loosely than on Talos.
 - **NEG-004**: The cluster becomes mixed-OS (Talos control plane + Ubuntu workers): two upgrade paths, two debugging models, and the control plane stays Talos-pinned until a separate CAPI migration decision.
 
 ## Alternatives Considered
@@ -80,10 +80,41 @@ Migrate the homelab nodes from Talos to **Ubuntu 26.04 provisioned by `mmontes11
 - **ALT-007**: **Description**: keep CAPI for the `gpu` node and pre-create the missing `kubeadm-config`/`kubelet-config` ConfigMaps and RBAC objects out-of-band so `KubeadmConfigTemplate` join works against the Talos control plane.
 - **ALT-008**: **Rejection Reason**: undocumented, unsupported DIY integration (LAB-423 verdict); fragile across provider upgrades. k8s-bootstrap provisioning of one node is the smaller, supported risk for now — revisit if CAPI provisioning of Ubuntu nodes becomes a requirement.
 
+## GPU Operator Internals — Validation Findings
+
+Validated against the gpu-operator v26.7.1 source (the deployed chart version), NVIDIA's platform-support documentation, and anonymous probes of the `nvcr.io/nvidia/driver` registry (December 2026).
+
+### Host dependencies on the Ubuntu node
+
+**No additional host packages are required** — the driver and toolkit run entirely as privileged Pods:
+
+- The driver DaemonSet (`assets/state-driver/0500_daemonset.yaml` in the gpu-operator repo) runs a `k8s-driver-manager` init container plus the `nvcr.io/nvidia/driver` container, which installs the driver and loads the kernel modules. It mounts host paths (`/run/nvidia`, `/sys`, `/etc/os-release`, `/var/log`) but needs no host-side packages; the operator code contains no apt/rpm calls.
+- The **conventional driver container compiles the kernel modules against the running host kernel**, downloading the matching kernel headers, GCC tooling, and OS packages from the distro repositories at install time (NVIDIA "Precompiled Driver Containers" and "Outdated Kernels" docs). Consequences for the `gpu` node:
+  - It needs outbound access to the Ubuntu package archive at driver-install time (or a mirror via the `driver.repoConfig` ConfigMap).
+  - The running kernel must be resolvable in those repos — don't run an outdated kernel; NVIDIA recommends disabling `unattended-upgrades` kernel updates to avoid drifting onto an unsupported kernel.
+  - **Precompiled driver containers** avoid the download/compile entirely, but only for validated OS/kernel/branch combinations — on Ubuntu 26.04 that is kernel 7.0 (generic/NVIDIA/Azure/Azure-FDE/AWS/Oracle flavors), R595 branch only (`driver.usePrecompiled=true` + `driver.version=<branch>`).
+- The operator detects the node OS from NFD labels and builds the driver image tag as `<version>-<osID><VERSION_ID>` (`controllers/state_manager.go:579-611`, applied at `controllers/object_controls.go:3434`) — on this cluster that resolves to `ubuntu26.04`. gpu-operator deploys its own NFD (already running in the homelab `gpu` namespace), so no extra setup.
+- The toolkit configures the runtime via **CDI** (chart default `cdi.enabled: true` since v25.10) and needs containerd on the host: Ubuntu 26.04 is validated with containerd 2.0–2.4 (CRI-O is not listed for 26.04). The bootstrap-pinned `containerd.io 2.4.1` is in range.
+- Firmware-level check (not a package): confirm secure boot is disabled on the `gpu`-node VM, or enroll a module-signing key, as with any Ubuntu GPU node.
+
+### Ubuntu 26.04 support
+
+- **Ubuntu 26.04 LTS is officially supported** by gpu-operator 26.7.x: the bare-metal/VM (GPU-passthrough) and cloud matrices list 26.04 with Kubernetes 1.33–1.37 (the cluster runs 1.37.1) and containerd 2.0–2.4. There is no Ubuntu 26.03 release — "26.03" is read as 26.04, the version k8s-bootstrap targets. (If the gpu-operator version was meant instead: 26.3.x is *deprecated*; the cluster runs 26.7.1, the supported line.)
+- **Driver container availability on 26.04** (verified by manifest probes against nvcr.io): `-ubuntu26.04` tags exist for **595.91.07 and newer** (595.91.07, 595.112.07, 595.112.13, 610.57.04, 615.71.09, 615.71.10, 620.70.06, 620.70.10) — and for **no 580.x**. Migrating off Talos therefore forces a driver-branch jump to ≥ 595 (R580 is past active support anyway). The chart default for operator v26.7.1 is exactly 595.91.07, so the migration works with chart defaults.
+- The RTX PRO 4000 Blackwell is not on NVIDIA's data-center support list, but the operator stack already runs against it in the homelab (device-plugin, dcgm-exporter, and the CUDA validator are green on `compute-xlarge` today) — the OS migration does not change that.
+
+### Pinning driver/toolkit versions and renovate
+
+The chart already exposes both pins as values (`deployments/gpu-operator/values.yaml` at v26.7.1): `driver.version: "595.91.07"` (image `nvcr.io/nvidia/driver`) and `toolkit.version: "v1.20.1"` (image `nvcr.io/nvidia/k8s/container-toolkit`). Setting them explicitly in the HelmRelease gives GitOps control independent of the operator default.
+
+- **Toolkit — fully renovate-able**: `nvidia/nvidia-container-toolkit` publishes GitHub releases in the same format as the chart value (v1.20.2 is out), so a renovate `regex` custom manager with the `github-releases` datasource can update `toolkit.version` automatically.
+- **Driver — no usable renovate datasource**: driver versions have no GitHub releases; the machine-readable index is `https://docs.nvidia.com/datacenter/tesla/drivers/releases.json` (branch → versions/dates/runfiles), which renovate cannot consume, and nvcr.io's tag listing returns no pagination token, so the docker datasource would only ever see the first 1000 tags. Driver bumps therefore either (a) ride the operator chart updates — the OCIRepository tag is already renovate-managed — or (b) need a small scheduled updater that reads releases.json and opens a PR against `driver.version`. Recommendation: pin `driver.version` explicitly now, rely on (a) for cadence, and revisit (b) only if driver freshness between operator releases becomes a problem.
+- Version choice: pin the chart default **595.91.07** for the migration (the driver operator 26.7.1 is tested against; note R595 EOL is 2027-03), then move to **620.70.x** (LTS, EOL 2029-09 — the recommended driver of operator 26.7.3, and supported on any active branch) when the operator is upgraded.
+
 ## Implementation Notes
 
 - **IMP-001**: Delivery is tracked in LAB-372: PR #32 (`feature-raspi-detection` — RPi gating, extension equivalents, TopoLVM host packages, `gpu` node plan) and PR #36 (`feature-talos-config-go` — `talos-config` Go port used to generate the join configuration).
-- **IMP-002**: Flip gpu-operator's `driver.enabled`/`toolkit.enabled` to `true` for the Ubuntu `gpu` node in k8s-infrastructure `infrastructure/gpu-operator/gpu-operator-helmrelease.yaml` (currently `false` with a comment explaining the Talos OS coupling); the operand tolerations for `node.mmontes.io/type=compute-xlarge` already exist and stay.
+- **IMP-002**: Flip gpu-operator's `driver.enabled`/`toolkit.enabled` to `true` for the Ubuntu `gpu` node in k8s-infrastructure `infrastructure/gpu-operator/gpu-operator-helmrelease.yaml` (currently `false` with a comment explaining the Talos OS coupling); the operand tolerations for `node.mmontes.io/type=compute-xlarge` already exist and stay. Also pin `driver.version` (595.91.07) and `toolkit.version` (v1.20.1) explicitly in the HelmRelease values and add a renovate `regex` custom manager for `toolkit.version` via the `github-releases` datasource (`nvidia/nvidia-container-toolkit`) — `driver.version` cannot be renovate-tracked directly (see the GPU Operator Internals section).
 - **IMP-003**: Timeline per the issue: merge PRs → DRA support on `compute-xlarge` (LAB-397, explicitly out of scope of the bootstrap PRs) → migrate `compute-xlarge` to the new `gpu` node → adapt gpu-node taints/label selectors if needed.
 - **IMP-004**: Known gap, deliberately left out of PR #32: Talos nodes boot with `net.ifnames=0` (`customization.extraKernelArgs` in `config/talos.yaml`) while Ubuntu uses predictable interface names; matching it needs a GRUB kernel-cmdline change, to be decided separately.
 - **IMP-005**: Success criteria: the `gpu` node is Ready with the existing GPU workloads scheduled on it unchanged (label/taint-based), `nvidia.com/gpu.present` applied by gpu-feature-discovery, driver/toolkit running as operator-managed Pods, and a demonstrable driver update via a renovate/HelmRelease PR with no machine upgrade.
@@ -95,3 +126,4 @@ Migrate the homelab nodes from Talos to **Ubuntu 26.04 provisioned by `mmontes11
 - **REF-003**: Upstream Talos verification in LAB-372 (boot partition is 2 GiB on Talos ≥ 1.11 per `pkg/machinery/imager/quirks/quirks.go`; A/B upgrade scheme per the official upgrade guide) — recorded as a comment on LAB-372.
 - **REF-004**: `siderolabs/extensions` CHANGELOG (LTS/production/new-feature NVIDIA extension branches and their pinned driver versions); NVIDIA driver branch lifecycle (R580 active support ended 2026-08-04; R595 production; R620 LTS).
 - **REF-005**: Talos docs: Upgrading Talos Linux; NVIDIA GPU (OSS drivers) — the OS-provided driver model this ADR moves away from.
+- **REF-006**: gpu-operator internals (v26.7.1 tag): `assets/state-driver/0500_daemonset.yaml`, `controllers/state_manager.go:579-611` + `controllers/object_controls.go:3434` (OS-tag construction), `deployments/gpu-operator/values.yaml` (driver/toolkit version pins). NVIDIA docs: Platform Support (26.04 support matrix, precompiled-driver table), Precompiled Driver Containers, Outdated Kernels; `https://docs.nvidia.com/datacenter/tesla/drivers/releases.json` (machine-readable driver index); nvcr.io `nvidia/driver` manifest probes for `-ubuntu26.04` tag availability (December 2026).
