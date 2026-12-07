@@ -99,7 +99,7 @@ Validated against the gpu-operator v26.7.1 source (the deployed chart version), 
 
 ### Ubuntu 26.04 support
 
-- **Ubuntu 26.04 LTS is officially supported** by gpu-operator 26.7.x: the bare-metal/VM (GPU-passthrough) and cloud matrices list 26.04 with Kubernetes 1.33–1.37 (the cluster runs 1.37.1) and containerd 2.0–2.4. There is no Ubuntu 26.03 release — "26.03" is read as 26.04, the version k8s-bootstrap targets. (If the gpu-operator version was meant instead: 26.3.x is *deprecated*; the cluster runs 26.7.1, the supported line.)
+- **Ubuntu 26.04 LTS is officially supported** by gpu-operator 26.7.x: the bare-metal/VM (GPU-passthrough) and cloud matrices list 26.04 with Kubernetes 1.33–1.37 (the cluster runs 1.37.1) and containerd 2.0–2.4 — the same Ubuntu version k8s-bootstrap targets.
 - **Driver container availability on 26.04** (verified by manifest probes against nvcr.io): `-ubuntu26.04` tags exist for **595.91.07 and newer** (595.91.07, 595.112.07, 595.112.13, 610.57.04, 615.71.09, 615.71.10, 620.70.06, 620.70.10) — and for **no 580.x**. Migrating off Talos therefore forces a driver-branch jump to ≥ 595 (R580 is past active support anyway). The chart default for operator v26.7.1 is exactly 595.91.07, so the migration works with chart defaults.
 - The RTX PRO 4000 Blackwell is not on NVIDIA's data-center support list, but the operator stack already runs against it in the homelab (device-plugin, dcgm-exporter, and the CUDA validator are green on `compute-xlarge` today) — the OS migration does not change that.
 
