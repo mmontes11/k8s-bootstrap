@@ -1,6 +1,11 @@
 #!/bin/bash
 
+# Deprecated entry point: kept as a thin wrapper so existing runbooks keep
+# working. kboot kubeadm-config is the supported interface.
+
 set -euo pipefail
+
+echo "⚠️  DEPRECATED: use 'kboot kubeadm-config' instead." >&2
 
 API_SERVER_ENDPOINT=$(kubectl config view -o jsonpath='{.clusters[0].cluster.server}' | sed s/'http[s]\?:\/\/'//)
 TOKEN=$(kubeadm token create)
