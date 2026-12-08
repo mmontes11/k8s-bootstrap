@@ -15,7 +15,7 @@ var rootCmd = &cobra.Command{
 }
 
 func main() {
-	rootCmd.AddCommand(newKubeadmConfigCmd(), newTalosConfigCmd())
+	rootCmd.AddCommand(newJoinCmd())
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)
 	}

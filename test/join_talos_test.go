@@ -30,7 +30,7 @@ type toolResult struct {
 	exitCode int
 }
 
-var _ = Describe("talos-config", func() {
+var _ = Describe("join talos", func() {
 	It("copies the kubelet files to the target node and patches the ConfigMap", func() {
 		result := runTool(joinArgs())
 		Expect(result.exitCode).To(Equal(0), "stderr: %s", result.stderr)
@@ -197,7 +197,7 @@ func joinArgs() []string {
 // runTool runs the command under test with the suite environment, the given
 // command arguments and the given KEY=VALUE environment overrides.
 func runTool(args []string, envOverrides ...string) toolResult {
-	cmd := exec.Command(env.binPath, append([]string{"talos-config"}, args...)...)
+	cmd := exec.Command(env.binPath, append([]string{"join", "talos"}, args...)...)
 	cmd.Env = append(baseToolEnv(), envOverrides...)
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout
