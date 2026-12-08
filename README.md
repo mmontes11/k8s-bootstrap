@@ -75,12 +75,48 @@ export GITHUB_TOKEN=<your-personal-access-token>
 ./bootstrap.sh
 ```
 
+### Add a worker node to an existing Talos cluster
+
+Generate the Kubernetes configuration files from the Talos control-plane and copy them to the target node:
+
+```bash
+kboot join talos \
+  --control-plane <host> \
+  --target-node <host> \
+  --kubelet-extra-args "--node-labels=node.mmontes.io/type=<type> --register-with-taints=node.mmontes.io/type=<type>:NoSchedule"
+```
+
+The command is idempotent: running it again against an already-configured node copies the files unchanged and skips the ConfigMap patch.
+
+Run this command __in the target node__ to join the cluster:
+
+```bash
+sudo \
+SKIP_KUBEADM_JOIN="true" \
+bash node.sh
+```
+
+### Upgrade a worker node
+
+Run the following commands to upgrade containerd and kubelet in a worker node:
+
+```bash
+sudo \
+UPGRADE="1" \
+CONTAINERD_VERSION="2.4.1-2~ubuntu.24.04~noble" \
+bash scripts/containerd.sh
+
+sudo \
+UPGRADE="1" \
+KUBERNETES_VERSION="v1.37" \
+KUBERNETES_PKG="1.37.1-1.1" \
+bash scripts/kubernetes.sh
+```
+
 ### Runbooks
 
-Operational procedures live in dedicated runbooks:
+Other operational procedures live in dedicated runbooks:
 
-- [Add a worker node to an existing Talos cluster](docs/runbooks/add-worker-node-talos-cluster.md)
-- [Upgrade a worker node](docs/runbooks/upgrade-worker-node.md)
 - [Renew a worker node's kubelet client certificate](docs/runbooks/renew-kubelet-client-certificate.md)
 - [Raspberry Pi 5 NVMe storage nodes](docs/rpi5-nvme-storage-node.md)
 
