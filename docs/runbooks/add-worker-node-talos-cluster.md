@@ -3,7 +3,7 @@
 Generate the Kubernetes configuration files from the Talos control-plane and copy them to the target node:
 
 ```bash
-kboot talos-config \
+kboot join talos \
   --control-plane <host> \
   --target-node <host> \
   --kubelet-extra-args "--node-labels=node.mmontes.io/type=<type> --register-with-taints=node.mmontes.io/type=<type>:NoSchedule"

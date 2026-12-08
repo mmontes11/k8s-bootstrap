@@ -6,9 +6,9 @@
 
 set -euo pipefail
 
-echo "⚠️  DEPRECATED: use 'kboot talos-config' instead." >&2
+echo "⚠️  DEPRECATED: use 'kboot join talos' instead." >&2
 
-exec kboot talos-config \
+exec kboot join talos \
   --control-plane "${TALOS_CONTROLPLANE:-}" \
   --target-node "${TARGET_NODE:-}" \
   --kubelet-extra-args "${KUBELET_EXTRA_ARGS:-}"

@@ -1,4 +1,4 @@
-// The talos-config command generates the kubelet configuration files an Ubuntu
+// The join talos command generates the kubelet configuration files an Ubuntu
 // node needs to join a Talos control-plane, copies them to the target node, and
 // patches the kubeconfig-in-cluster ConfigMap to use the control-plane API
 // server.
@@ -52,13 +52,13 @@ import (
 // object in; the ConfigMap patch keeps it in sync the same way.
 const lastAppliedAnnotation = "kubectl.kubernetes.io/last-applied-configuration"
 
-// newTalosConfigCmd builds the talos-config command.
-func newTalosConfigCmd() *cobra.Command {
+// newJoinTalosCmd builds the join talos command.
+func newJoinTalosCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "talos-config",
+		Use:   "talos",
 		Short: "Generate the kubelet configuration files for a node joining a Talos control-plane",
 		Run: func(cmd *cobra.Command, _ []string) {
-			runTalosConfig(cmd)
+			runJoinTalos(cmd)
 		},
 	}
 	cmd.Flags().String("control-plane", "", "Talos control-plane address (required)")
@@ -67,7 +67,7 @@ func newTalosConfigCmd() *cobra.Command {
 	return cmd
 }
 
-func runTalosConfig(cmd *cobra.Command) {
+func runJoinTalos(cmd *cobra.Command) {
 	// Fatal errors keep the former script's stderr contract: "Error: <message>",
 	// without timestamps.
 	log.SetFlags(0)
