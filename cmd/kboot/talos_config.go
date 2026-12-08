@@ -3,11 +3,14 @@
 // patches the kubeconfig-in-cluster ConfigMap to use the control-plane API
 // server.
 //
-// It is a drop-in replacement for the former scripts/talos-config.sh: its
-// inputs are the TALOS_CONTROLPLANE, TARGET_NODE and KUBELET_EXTRA_ARGS
-// environment variables. The Talos API, the Kubernetes API and the target node
-// are reached with Go libraries (Talos machinery, client-go, x/crypto/ssh)
-// instead of shelling out to talosctl, kubectl, ssh and scp.
+// Its inputs are the --control-plane, --target-node and --kubelet-extra-args
+// flags. The Talos API, the Kubernetes API and the target node are reached with
+// Go libraries (Talos machinery, client-go, x/crypto/ssh) instead of shelling
+// out to talosctl, kubectl, ssh and scp. The former scripts/talos-config.sh
+// comes back as a deprecated wrapper delegating to this command.
+//
+// Running it against an already-configured node is idempotent: the files are
+// copied again unchanged and the ConfigMap patch is skipped.
 package main
 
 import (
@@ -17,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net"
 	"os"
 	"os/signal"
@@ -50,47 +54,51 @@ const lastAppliedAnnotation = "kubectl.kubernetes.io/last-applied-configuration"
 
 // newTalosConfigCmd builds the talos-config command.
 func newTalosConfigCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "talos-config",
 		Short: "Generate the kubelet configuration files for a node joining a Talos control-plane",
-		Run: func(_ *cobra.Command, _ []string) {
-			runTalosConfig()
+		Run: func(cmd *cobra.Command, _ []string) {
+			runTalosConfig(cmd)
 		},
 	}
+	cmd.Flags().String("control-plane", "", "Talos control-plane address (required)")
+	cmd.Flags().String("target-node", "", "Address of the node to configure (required)")
+	cmd.Flags().String("kubelet-extra-args", "", "Extra arguments appended to the kubelet invocation")
+	return cmd
 }
 
-func runTalosConfig() {
+func runTalosConfig(cmd *cobra.Command) {
 	// Fatal errors keep the former script's stderr contract: "Error: <message>",
 	// without timestamps.
 	log.SetFlags(0)
 	log.SetPrefix("Error: ")
 
-	talosControlPlane := os.Getenv("TALOS_CONTROLPLANE")
-	if talosControlPlane == "" {
-		log.Fatalf("TALOS_CONTROLPLANE environment variable is required.")
+	controlPlane, _ := cmd.Flags().GetString("control-plane")
+	if controlPlane == "" {
+		log.Fatalf("--control-plane is required.")
 	}
-	targetNode := os.Getenv("TARGET_NODE")
+	targetNode, _ := cmd.Flags().GetString("target-node")
 	if targetNode == "" {
-		log.Fatalf("TARGET_NODE environment variable is required.")
+		log.Fatalf("--target-node is required.")
 	}
-	kubeletExtraArgs := os.Getenv("KUBELET_EXTRA_ARGS")
+	kubeletExtraArgs, _ := cmd.Flags().GetString("kubelet-extra-args")
 
 	// The command runs from a machine already pointed at the Talos
 	// control-plane: the kubectl context and the talosctl endpoint must both
 	// match it.
 	currentServer := kubeconfigServer()
-	if currentServer != fmt.Sprintf("https://%s:6443", talosControlPlane) {
-		log.Fatalf("Current kubectl context server (%s) does not match TALOS_CONTROLPLANE (%s)",
-			currentServer, talosControlPlane)
+	if currentServer != fmt.Sprintf("https://%s:6443", controlPlane) {
+		log.Fatalf("Current kubectl context server (%s) does not match --control-plane (%s)",
+			currentServer, controlPlane)
 	}
 	talosCfg, err := clientconfig.Open("")
 	if err != nil {
 		log.Fatalf("%v", err)
 	}
 	currentTalos := talosEndpoint(talosCfg)
-	if currentTalos != talosControlPlane {
-		log.Fatalf("Current talosctl endpoint (%s) does not match TALOS_CONTROLPLANE (%s)",
-			currentTalos, talosControlPlane)
+	if currentTalos != controlPlane {
+		log.Fatalf("Current talosctl endpoint (%s) does not match --control-plane (%s)",
+			currentTalos, controlPlane)
 	}
 
 	configDir, err := os.MkdirTemp("", "")
@@ -114,7 +122,7 @@ func runTalosConfig() {
 	fetchFile(ctx, talosClient, "/etc/kubernetes/pki/ca.crt", filepath.Join(configDir, "ca.crt"))
 
 	for _, name := range []string{"kubelet.conf", "bootstrap-kubelet.conf"} {
-		rewriteServer(filepath.Join(configDir, name), talosControlPlane)
+		rewriteServer(filepath.Join(configDir, name), controlPlane)
 	}
 
 	clusterDomain, clusterDNS := kubeletConfig(ctx, talosClient)
@@ -133,9 +141,12 @@ func runTalosConfig() {
 
 	copyToNode(configDir, targetNode)
 
-	fmt.Printf("Patching kubeconfig-in-cluster ConfigMap to use %s:6443 ...\n", talosControlPlane)
-	patchConfigMap(ctx, talosControlPlane)
-	fmt.Println("ConfigMap patched successfully.")
+	fmt.Printf("Patching kubeconfig-in-cluster ConfigMap to use %s:6443 ...\n", controlPlane)
+	if patchConfigMap(ctx, controlPlane) {
+		fmt.Println("ConfigMap patched successfully.")
+	} else {
+		fmt.Println("ConfigMap already up to date.")
+	}
 }
 
 // kubeconfigServer returns the API server of the current kubectl context, the
@@ -369,8 +380,10 @@ func uploadFile(sftpClient *sftp.Client, local, remote string) {
 }
 
 // patchConfigMap replaces the in-cluster API server URL of the
-// kubeconfig-in-cluster ConfigMap with the Talos control-plane API server.
-func patchConfigMap(ctx context.Context, talosControlPlane string) {
+// kubeconfig-in-cluster ConfigMap with the Talos control-plane API server. It
+// is idempotent: when the ConfigMap already points at the control plane no
+// update is issued, and it reports whether anything was patched.
+func patchConfigMap(ctx context.Context, controlPlane string) bool {
 	clientConfig := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
 		clientcmd.NewDefaultClientConfigLoadingRules(),
 		&clientcmd.ConfigOverrides{},
@@ -390,13 +403,20 @@ func patchConfigMap(ctx context.Context, talosControlPlane string) {
 		log.Fatalf("Error reading kubeconfig-in-cluster ConfigMap: %v", err)
 	}
 
-	configMap.Data = talosconfig.RewriteConfigMapURLs(configMap.Data, talosControlPlane)
+	rewritten := talosconfig.RewriteConfigMapURLs(configMap.Data, controlPlane)
+	if maps.Equal(configMap.Data, rewritten) {
+		fmt.Println("configmap/kubeconfig-in-cluster already up to date")
+		return false
+	}
+
+	configMap.Data = rewritten
 	setLastAppliedAnnotation(configMap)
 
 	if _, err := configMaps.Update(ctx, configMap, metav1.UpdateOptions{}); err != nil {
 		log.Fatalf("Error updating kubeconfig-in-cluster ConfigMap: %v", err)
 	}
 	fmt.Println("configmap/kubeconfig-in-cluster patched")
+	return true
 }
 
 // setLastAppliedAnnotation records the ConfigMap as applied, the way kubectl
