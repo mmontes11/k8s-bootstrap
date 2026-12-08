@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	// extraArgs is the KUBELET_EXTRA_ARGS value the happy-path run uses.
+	// extraArgs is the --kubelet-extra-args value the happy-path run uses.
 	extraArgs = "--node-labels=test=test"
 	// lastAppliedAnnotation is the annotation kubectl apply records.
 	lastAppliedAnnotation = "kubectl.kubernetes.io/last-applied-configuration"
@@ -32,7 +32,7 @@ type toolResult struct {
 
 var _ = Describe("talos-config", func() {
 	It("copies the kubelet files to the target node and patches the ConfigMap", func() {
-		result := runTool()
+		result := runTool(joinArgs())
 		Expect(result.exitCode).To(Equal(0), "stderr: %s", result.stderr)
 
 		By("reporting its progress the way the script did")
@@ -86,47 +86,75 @@ var _ = Describe("talos-config", func() {
 		Expect(data["kubeconfig"]).NotTo(ContainSubstring("127.0.0.1:7445"))
 	})
 
+	It("is idempotent: running it again against an already-configured node has no side effects", func() {
+		first := runTool(joinArgs())
+		Expect(first.exitCode).To(Equal(0), "stderr: %s", first.stderr)
+
+		configMap := getTargetConfigMap()
+		files := map[string]string{}
+		for _, path := range []string{
+			"/etc/kubernetes/kubelet.conf",
+			"/etc/kubernetes/bootstrap-kubelet.conf",
+			"/etc/kubernetes/pki/ca.crt",
+			"/var/lib/kubelet/config.yaml",
+			"/usr/lib/systemd/system/kubelet.service.d/20-talos.conf",
+		} {
+			files[path] = remoteCat(path)
+		}
+
+		second := runTool(joinArgs())
+		Expect(second.exitCode).To(Equal(0), "stderr: %s", second.stderr)
+		Expect(second.stdout).To(ContainSubstring("already up to date"))
+
+		rerun := getTargetConfigMap()
+		Expect(rerun.ResourceVersion).To(Equal(configMap.ResourceVersion))
+		Expect(rerun.Data).To(Equal(configMap.Data))
+		for path, content := range files {
+			Expect(remoteCat(path)).To(Equal(content))
+		}
+	})
+
 	Context("preflight failures", func() {
-		It("requires TALOS_CONTROLPLANE", func() {
-			result := runTool("TALOS_CONTROLPLANE=")
+		It("requires --control-plane", func() {
+			result := runTool([]string{"--target-node", env.targetNodeIP})
 			Expect(result.exitCode).To(Equal(1))
-			Expect(result.stderr).To(Equal("Error: TALOS_CONTROLPLANE environment variable is required.\n"))
+			Expect(result.stderr).To(Equal("Error: --control-plane is required.\n"))
 		})
 
-		It("requires TARGET_NODE", func() {
-			result := runTool("TARGET_NODE=")
+		It("requires --target-node", func() {
+			result := runTool([]string{"--control-plane", controlPlane})
 			Expect(result.exitCode).To(Equal(1))
-			Expect(result.stderr).To(Equal("Error: TARGET_NODE environment variable is required.\n"))
+			Expect(result.stderr).To(Equal("Error: --target-node is required.\n"))
 		})
 
-		It("rejects a kubectl context server that does not match TALOS_CONTROLPLANE", func() {
-			result := runTool("KUBECONFIG=" + env.kubeconfigOrig)
+		It("rejects a kubectl context server that does not match --control-plane", func() {
+			result := runTool(joinArgs(), "KUBECONFIG="+env.kubeconfigOrig)
 			Expect(result.exitCode).To(Equal(1))
-			Expect(result.stderr).To(ContainSubstring("does not match TALOS_CONTROLPLANE (" + controlPlane + ")"))
+			Expect(result.stderr).To(ContainSubstring("does not match --control-plane (" + controlPlane + ")"))
 		})
 
-		It("rejects a talosctl endpoint that does not match TALOS_CONTROLPLANE", func() {
-			result := runTool("TALOSCONFIG=" + env.talosconfigOrig)
+		It("rejects a talosctl endpoint that does not match --control-plane", func() {
+			result := runTool(joinArgs(), "TALOSCONFIG="+env.talosconfigOrig)
 			Expect(result.exitCode).To(Equal(1))
-			Expect(result.stderr).To(ContainSubstring("does not match TALOS_CONTROLPLANE (" + controlPlane + ")"))
+			Expect(result.stderr).To(ContainSubstring("does not match --control-plane (" + controlPlane + ")"))
 		})
 	})
 
 	Context("target node failures", func() {
 		It("fails when the target node is unreachable", func() {
-			result := runTool("TARGET_NODE=" + env.unreachableNode)
+			result := runTool([]string{"--control-plane", controlPlane, "--target-node", env.unreachableNode})
 			Expect(result.exitCode).To(Equal(1))
 			Expect(result.stderr).To(ContainSubstring("Error connecting to " + env.unreachableNode))
 		})
 
 		It("fails when the target host key is not recorded in known_hosts", func() {
-			result := runTool("HOME=" + freshHome(env, false))
+			result := runTool(joinArgs(), "HOME="+freshHome(env, false))
 			Expect(result.exitCode).To(Equal(1))
 			Expect(result.stderr).To(ContainSubstring("host key verification failed"))
 		})
 
 		It("fails when there are no SSH credentials", func() {
-			result := runTool("HOME=" + freshHome(env, true))
+			result := runTool(joinArgs(), "HOME="+freshHome(env, true))
 			Expect(result.exitCode).To(Equal(1))
 			Expect(result.stderr).To(ContainSubstring("no SSH credentials found"))
 		})
@@ -140,7 +168,7 @@ var _ = Describe("talos-config", func() {
 			Delete(context.Background(), configMapName, metav1.DeleteOptions{})
 		Expect(err).NotTo(HaveOccurred())
 
-		result := runTool()
+		result := runTool(joinArgs())
 		Expect(result.exitCode).To(Equal(1))
 		Expect(result.stderr).To(ContainSubstring("Error reading kubeconfig-in-cluster ConfigMap"))
 	})
@@ -161,11 +189,16 @@ func freshHome(env *testEnv, withKnownHosts bool) string {
 	return home
 }
 
-// runTool runs the command under test with the suite environment plus the
-// given KEY=VALUE overrides.
-func runTool(overrides ...string) toolResult {
-	cmd := exec.Command(env.binPath, "talos-config")
-	cmd.Env = append(baseToolEnv(), overrides...)
+// joinArgs are the flags the happy-path run uses.
+func joinArgs() []string {
+	return []string{"--control-plane", controlPlane, "--target-node", env.targetNodeIP, "--kubelet-extra-args", extraArgs}
+}
+
+// runTool runs the command under test with the suite environment, the given
+// command arguments and the given KEY=VALUE environment overrides.
+func runTool(args []string, envOverrides ...string) toolResult {
+	cmd := exec.Command(env.binPath, append([]string{"talos-config"}, args...)...)
+	cmd.Env = append(baseToolEnv(), envOverrides...)
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -191,9 +224,6 @@ func baseToolEnv() []string {
 		"HOME=" + env.homeDir,
 		"TALOSCONFIG=" + env.talosconfig,
 		"KUBECONFIG=" + env.kubeconfig,
-		"TALOS_CONTROLPLANE=" + controlPlane,
-		"TARGET_NODE=" + env.targetNodeIP,
-		"KUBELET_EXTRA_ARGS=" + extraArgs,
 	}
 }
 
