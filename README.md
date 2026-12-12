@@ -7,16 +7,16 @@ Bootstrap Kubernetes clusters using [kubeadm](https://kubernetes.io/docs/setup/p
 
 The workload cluster is bootstrapped by [Flux](https://fluxcd.io/) using the [k8s-infrastructure](https://github.com/mmontes11/k8s-infrastructure) repository.
 
-### Alternative installation flavours
+## Alternative installation flavours
 
 - [k8s-management](https://github.com/mmontes11/k8s-management): Cluster API based installation.
 - [k8s-bootstrap-talos](https://github.com/mmontes11/k8s-bootstrap-talos): Talos based installation.
 
-### System compatibility
+## System compatibility
 
 This Kubernetes installation has been verified on Ubuntu 24.04.
 
-### kboot
+## kboot
 
 `kboot` is the CLI this repository ships for the cluster join operations — installed by [k8s-tooling](https://github.com/mmontes11/k8s-tooling) — the `join` command has one subcommand per cluster type:
 
@@ -43,7 +43,7 @@ kboot join talos \
 
 `scripts/join-config.sh` delegates to `kboot join kubeadm`. `scripts/talos-config.sh` is deprecated — use `kboot join talos` instead — but remains standalone, with no `kboot` dependency.
 
-### Node preparation
+## Node preparation
 
 Execute the provided script on all nodes (both control plane and worker nodes) prior to starting the installation process:
 
@@ -53,7 +53,7 @@ sudo bash node-prepare.sh
 
 Once completed, reboot the node and proceed with the [installation](#installation).
 
-### Installation
+## Installation
 
 Setup the control-plane by running:
 ```bash
@@ -75,7 +75,7 @@ export GITHUB_TOKEN=<your-personal-access-token>
 ./bootstrap.sh
 ```
 
-### Add a worker node to an existing Talos cluster
+## Add a worker node to an existing Talos cluster
 
 Generate the Kubernetes configuration files from the Talos control-plane and copy them to the target node:
 
@@ -96,7 +96,7 @@ SKIP_KUBEADM_JOIN="true" \
 bash node.sh
 ```
 
-### Upgrade a worker node
+## Upgrade a worker node
 
 Run the following commands to upgrade containerd and kubelet in a worker node:
 
@@ -113,14 +113,14 @@ KUBERNETES_PKG="1.37.1-1.1" \
 bash scripts/kubernetes.sh
 ```
 
-### Runbooks
+## Runbooks
 
 Other operational procedures live in dedicated runbooks:
 
 - [Renew a worker node's kubelet client certificate](docs/runbooks/renew-kubelet-client-certificate.md)
 - [Raspberry Pi 5 NVMe storage nodes](docs/rpi5-nvme-storage-node.md)
 
-### Kubeconfig
+## Kubeconfig
 
 `admin` and `super-admin` kubeconfigs are available in the following control-plane paths:
 - `/etc/kubernetes/admin.conf`
