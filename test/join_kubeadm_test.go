@@ -62,6 +62,9 @@ var _ = Describe("join kubeadm", func() {
 			context.Background(), "bootstrap-token-"+match[1], metav1.GetOptions{})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(string(secret.Data["token-secret"])).To(Equal(match[2]))
+		Expect(string(secret.Data["token-id"])).To(Equal(match[1]))
+		Expect(string(secret.Data["auth-extra-groups"])).To(Equal(
+			"system:bootstrappers:kubeadm:default-node-token"))
 	})
 
 	It("uses the flag values when they are provided", func() {

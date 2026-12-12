@@ -107,10 +107,11 @@ func TestNewBootstrapToken(t *testing.T) {
 		},
 		Type: corev1.SecretTypeBootstrapToken,
 		Data: map[string][]byte{
-			"auth-protocol":                  []byte("rbac/v1beta1"),
+			"token-id":                       []byte(id),
+			"token-secret":                   []byte(tokenSecret),
 			"description":                    []byte("Created by kboot"),
 			"expiration":                     []byte("2026-12-13T10:00:00Z"),
-			"token-secret":                   []byte(tokenSecret),
+			"auth-extra-groups":              []byte("system:bootstrappers:kubeadm:default-node-token"),
 			"usage-bootstrap-authentication": []byte("true"),
 			"usage-bootstrap-signing":        []byte("true"),
 		},

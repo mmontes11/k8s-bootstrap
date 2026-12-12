@@ -61,7 +61,13 @@ func NewBootstrapToken(now time.Time) (string, *corev1.Secret, error) {
 }
 
 // newBootstrapTokenSecret builds the bootstrap token Secret `kubeadm token
-// create` stores in the cluster for the token.
+// create` stores in the cluster for the token, matching the data kubeadm's
+// encodeTokenSecretData writes: the API server's bootstrap token
+// authenticator rejects the token unless the "token-id" key matches the ID
+// in the bearer token, requires "usage-bootstrap-authentication"=true and
+// reads the authenticated groups from "auth-extra-groups". The default
+// group is the one `kubeadm token create` applies, the one the node
+// bootstrap ClusterRoles are bound to.
 func newBootstrapTokenSecret(id, secret string, now time.Time) *corev1.Secret {
 	return &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{
@@ -70,10 +76,11 @@ func newBootstrapTokenSecret(id, secret string, now time.Time) *corev1.Secret {
 		},
 		Type: corev1.SecretTypeBootstrapToken,
 		Data: map[string][]byte{
-			"auth-protocol":                  []byte("rbac/v1beta1"),
+			"token-id":                       []byte(id),
+			"token-secret":                   []byte(secret),
 			"description":                    []byte("Created by kboot"),
 			"expiration":                     []byte(now.Add(BootstrapTokenTTL).UTC().Format(time.RFC3339)),
-			"token-secret":                   []byte(secret),
+			"auth-extra-groups":              []byte("system:bootstrappers:kubeadm:default-node-token"),
 			"usage-bootstrap-authentication": []byte("true"),
 			"usage-bootstrap-signing":        []byte("true"),
 		},
