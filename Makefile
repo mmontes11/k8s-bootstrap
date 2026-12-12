@@ -21,6 +21,9 @@ GORELEASER ?= $(LOCALBIN)/goreleaser
 ## Tool Versions
 GOLANGCI_LINT_VERSION ?= v1.60.1
 GORELEASER_VERSION ?= v2.2.0
+# Module-less `go install` invocations ignore the go directive in go.mod, so pin
+# the toolchain to the version declared there to keep tool builds reproducible.
+GO_MOD_VERSION := $(shell sed -n 's/^go //p' go.mod)
 
 .PHONY: all
 all: help
@@ -41,7 +44,7 @@ test: ## Run all tests. The integration suite requires Docker and talosctl.
 
 .PHONY: lint
 lint: golangci-lint ## Lint.
-	$(GOLANGCI_LINT) run
+	GOTOOLCHAIN=go$(GO_MOD_VERSION) $(GOLANGCI_LINT) run
 
 ##@ Release
 
@@ -51,17 +54,27 @@ release: goreleaser ## Test release locally.
 
 ##@ Run
 
-RUN_FLAGS ?= \
+RUN_KUBEADM_FLAGS ?= \
 	--config-path=config/kubeadm-join.storage.yaml \
-	--api-server-endoint=10.0.020:6443 \
+	--api-server-endpoint=10.0.0.20:6443 \
 	--token=token \
-	--ca-cert-hash=sha356:hash \
+	--ca-cert-hash=sha256:hash \
 	--label-key=node.mmontes.io/type \
-	--label-value=compute \
+	--label-value=storage \
 	--taint=node.mmontes.io/storage
-.PHONY: run
-run: lint ## Run a command from your host.
-	$(GO) run ./cmd/kboot join kubeadm $(RUN_FLAGS)
+
+.PHONY: run-kubeadm
+run-kubeadm: ## Run kboot join kubeadm with RUN_KUBEADM_FLAGS.
+	$(GO) run ./cmd/kboot join kubeadm $(RUN_KUBEADM_FLAGS)
+
+RUN_TALOS_FLAGS ?= \
+	--control-plane=10.0.0.20 \
+	--target-node=10.0.0.30 \
+	--kubelet-extra-args="--node-labels=node.mmontes.io/type=compute --register-with-taints=node.mmontes.io/type=compute:NoSchedule"
+
+.PHONY: run-talos
+run-talos: ## Run kboot join talos with RUN_TALOS_FLAGS.
+	$(GO) run ./cmd/kboot join talos $(RUN_TALOS_FLAGS)
 
 ##@ Build
 
@@ -74,7 +87,7 @@ build: ## Build the kboot binary.
 .PHONY: golangci-lint
 golangci-lint: $(GOLANGCI_LINT) ## Download golangci-lint locally if necessary.
 $(GOLANGCI_LINT): $(LOCALBIN)
-	GOBIN=$(LOCALBIN) $(GO) install github.com/golangci/golangci-lint/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+	GOTOOLCHAIN=go$(GO_MOD_VERSION) GOBIN=$(LOCALBIN) $(GO) install github.com/golangci/golangci-lint/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
 .PHONY: goreleaser
 goreleaser: $(GORELEASER) ## Download goreleaser locally if necessary.
