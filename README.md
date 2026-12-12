@@ -38,8 +38,6 @@ kboot join talos \
   --kubelet-extra-args "--node-labels=node.mmontes.io/type=<type> --register-with-taints=node.mmontes.io/type=<type>:NoSchedule"
 ```
 
-`scripts/talos-config.sh` is deprecated — use `kboot join talos` instead — but remains standalone, with no `kboot` dependency.
-
 ## Node preparation
 
 Execute the provided script on all nodes (both control plane and worker nodes) prior to starting the installation process:
