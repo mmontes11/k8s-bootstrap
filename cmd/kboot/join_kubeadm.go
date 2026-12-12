@@ -241,8 +241,8 @@ func deriveClusterValues(ctx context.Context, out io.Writer, clientConfig client
 		if err != nil {
 			return "", "", err
 		}
-		fmt.Fprintf(out, "Created bootstrap token %s (expires in %s)\n",
-			strings.SplitN(token, ".", 2)[0], kubeadmconfig.BootstrapTokenTTL)
+		// The token is never displayed over stdout — not even its ID.
+		fmt.Fprintf(out, "Created bootstrap token (expires in %s)\n", kubeadmconfig.BootstrapTokenTTL)
 	}
 
 	return caCertHash, token, nil

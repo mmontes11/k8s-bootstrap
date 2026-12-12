@@ -53,6 +53,9 @@ var _ = Describe("join kubeadm", func() {
 		By("creating the bootstrap token Secret the rendered token belongs to")
 		match := bootstrapTokenPattern.FindStringSubmatch(joinConfig)
 		Expect(match).NotTo(BeNil())
+
+		By("not displaying the token over stdout")
+		Expect(result.stdout).NotTo(ContainSubstring(match[1] + "." + match[2]))
 		secret, err := env.clientset.CoreV1().Secrets("kube-system").Get(
 			context.Background(), "bootstrap-token-"+match[1], metav1.GetOptions{})
 		Expect(err).NotTo(HaveOccurred())
