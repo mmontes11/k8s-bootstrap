@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -19,6 +20,10 @@ import (
 	"github.com/mmontes11/k8s-bootstrap/pkg/kubeadmconfig"
 	"github.com/mmontes11/k8s-bootstrap/pkg/remotecopy"
 )
+
+// bootstrapTokenPattern matches a bootstrap token in the id.secret format
+// kubeadm accepts: six lowercase alphanumeric characters, a dot and sixteen.
+var bootstrapTokenPattern = regexp.MustCompile(`^[a-z0-9]{6}\.[a-z0-9]{16}$`)
 
 // newJoinKubeadmCmd builds the join kubeadm command: it generates the kubeadm
 // join configuration an Ubuntu node needs to join a kubeadm cluster.
@@ -60,6 +65,9 @@ func newJoinKubeadmCmd() *cobra.Command {
 			}
 			if targetNode == "" && targetPath != "" {
 				return errors.New("--target-path requires --target-node")
+			}
+			if err := checkTokenFormat(token); err != nil {
+				return err
 			}
 
 			dryRun, _ := cmd.Flags().GetBool("dry-run")
@@ -162,6 +170,18 @@ func newJoinKubeadmCmd() *cobra.Command {
 		"Path the join configuration is copied to on the target node. Requires --target-node.")
 
 	return cmd
+}
+
+// checkTokenFormat fails on a --token value that is not a bootstrap token:
+// the flag is validated here so a typo fails at generation time instead of on
+// the joining node, where a malformed token surfaces as an opaque TLS
+// bootstrap error. An empty token is fine: one is derived from the cluster.
+func checkTokenFormat(token string) error {
+	if token != "" && !bootstrapTokenPattern.MatchString(token) {
+		return errors.New("--token must be a bootstrap token in the id.secret format " +
+			"(six lowercase alphanumeric characters, a dot and sixteen), as kubeadm token create prints")
+	}
+	return nil
 }
 
 // copyConfigToNode copies the generated join configuration to the target node
