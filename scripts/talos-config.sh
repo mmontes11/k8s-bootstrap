@@ -2,6 +2,8 @@
 
 set -euo pipefail
 
+echo "⚠️  DEPRECATED: use 'kboot join talos' instead." >&2
+
 if [[ -z "${TALOS_CONTROLPLANE:-}" ]]; then
   echo "Error: TALOS_CONTROLPLANE environment variable is required." >&2
   exit 1

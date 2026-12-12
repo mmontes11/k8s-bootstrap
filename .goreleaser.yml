@@ -2,8 +2,8 @@ version: 2
 changelog:
   use: github-native
 builds:
-  - id: kubeadm-join-config
-    main: ./cmd/kubeadm-join-config
+  - id: kboot
+    main: ./cmd/kboot
     env:
       - CGO_ENABLED=0
     goos:
@@ -13,4 +13,4 @@ builds:
       - arm64
 archives:
   - format: binary
-    name_template: "kubeadm-join-config_{{ .Version }}_{{ .Arch }}"  
+    name_template: "{{ .Binary }}_{{ .Version }}_{{ .Arch }}"  

@@ -7,16 +7,49 @@ Bootstrap Kubernetes clusters using [kubeadm](https://kubernetes.io/docs/setup/p
 
 The workload cluster is bootstrapped by [Flux](https://fluxcd.io/) using the [k8s-infrastructure](https://github.com/mmontes11/k8s-infrastructure) repository.
 
-### Alternative installation flavours
+## Alternative installation flavours
 
 - [k8s-management](https://github.com/mmontes11/k8s-management): Cluster API based installation.
 - [k8s-bootstrap-talos](https://github.com/mmontes11/k8s-bootstrap-talos): Talos based installation.
 
-### System compatibility
+## System compatibility
 
 This Kubernetes installation has been verified on Ubuntu 24.04.
 
-### Node preparation
+## kboot
+
+`kboot` is the CLI this repository ships for the cluster join operations — installed by [k8s-tooling](https://github.com/mmontes11/k8s-tooling) — the `join` command has one subcommand per cluster type:
+
+- `kboot join kubeadm` — renders a kubeadm join configuration file for a node. Run it from the control-plane (or any machine with a kubeconfig pointing at the cluster): the API server endpoint, the bootstrap token (created as a Secret, valid for 24 hours) and the CA certificate hash are derived from the cluster with Go libraries — no `kubectl`, `kubeadm` or `openssl` needed. The `--api-server-endpoint`, `--token` and `--ca-cert-hash` flags override the derived values:
+
+```bash
+kboot join kubeadm \
+  --config-path ./config/kubeadm-join.compute.yaml \
+  --label-key node.mmontes.io/type \
+  --label-value compute
+```
+
+Providing `--target-node <host>` and `--target-path <path>` also copies the generated configuration to the node over SSH/SFTP — the same SSH rules as `kboot join talos`: root access, the host key in `known_hosts`, the SSH agent or the default identity files — so the configuration does not have to be copied by hand:
+
+```bash
+kboot join kubeadm \
+  --config-path ./config/kubeadm-join.compute.yaml \
+  --label-key node.mmontes.io/type \
+  --label-value compute \
+  --target-node 10.0.0.21 \
+  --target-path /root/config/kubeadm-join.compute.yaml
+```
+
+- `kboot join talos` — generates the kubelet configuration files for an Ubuntu node joining a Talos control-plane, copies them to the target node and patches the kubeconfig-in-cluster ConfigMap. It is idempotent: pointing it at an already-configured node has no side effects:
+
+```bash
+kboot join talos \
+  --control-plane <host> \
+  --target-node <host> \
+  --kubelet-extra-args "--node-labels=node.mmontes.io/type=<type> --register-with-taints=node.mmontes.io/type=<type>:NoSchedule"
+```
+
+## Node preparation
 
 Execute the provided script on all nodes (both control plane and worker nodes) prior to starting the installation process:
 
@@ -26,14 +59,36 @@ sudo bash node-prepare.sh
 
 Once completed, reboot the node and proceed with the [installation](#installation).
 
-### Installation
+## Installation
 
 Setup the control-plane by running:
 ```bash
 sudo bash control-plane.sh
 ```
 
-Copy the kubeadm configuration files `config/kubeadm-join.<node-type>.yaml` to each node and run this command to join the cluster:
+Generate the kubeadm join configuration files from the control-plane, one per node type:
+
+```bash
+kboot join kubeadm \
+  --config-path config/kubeadm-join.compute.yaml \
+  --label-key node.mmontes.io/type \
+  --label-value compute
+
+kboot join kubeadm \
+  --config-path config/kubeadm-join.compute-small.yaml \
+  --label-key node.mmontes.io/type \
+  --label-value compute-small
+
+kboot join kubeadm \
+  --config-path config/kubeadm-join.storage.yaml \
+  --label-key node.mmontes.io/type \
+  --label-value storage \
+  --taint node.mmontes.io/storage
+```
+
+`kboot` derives the API server endpoint, the bootstrap token and the CA certificate hash from the cluster.
+
+Copy the kubeadm configuration files `config/kubeadm-join.<node-type>.yaml` to each node — `kboot join kubeadm` copies them itself when `--target-node` and `--target-path` are provided — and run this command to join the cluster:
 ```bash
 sudo bash node.sh 'config/kubeadm-join.<node-type>.yaml' 
 ``` 
@@ -48,16 +103,18 @@ export GITHUB_TOKEN=<your-personal-access-token>
 ./bootstrap.sh
 ```
 
-### Add worker node to a existing Talos cluster
+## Add a worker node to an existing Talos cluster
 
 Generate the Kubernetes configuration files from the Talos control-plane and copy them to the target node:
 
 ```bash
-TALOS_CONTROLPLANE=<host> \
-TARGET_NODE=<host> \
-KUBELET_EXTRA_ARGS="--node-labels=node.mmontes.io/type=<type> --register-with-taints=node.mmontes.io/type=<type>:NoSchedule" \
-./scripts/talos-config.sh
+kboot join talos \
+  --control-plane <host> \
+  --target-node <host> \
+  --kubelet-extra-args "--node-labels=node.mmontes.io/type=<type> --register-with-taints=node.mmontes.io/type=<type>:NoSchedule"
 ```
+
+The command is idempotent: running it again against an already-configured node copies the files unchanged and skips the ConfigMap patch.
 
 Run this command __in the target node__ to join the cluster:
 
@@ -66,7 +123,8 @@ sudo \
 SKIP_KUBEADM_JOIN="true" \
 bash node.sh
 ```
-### Upgrade worker node
+
+## Upgrade a worker node
 
 Run the following commands to upgrade containerd and kubelet in a worker node:
 
@@ -81,65 +139,19 @@ UPGRADE="1" \
 KUBERNETES_VERSION="v1.37" \
 KUBERNETES_PKG="1.37.1-1.1" \
 bash scripts/kubernetes.sh
-``` 
+```
 
-### Kubeconfig
+## Runbooks
+
+Other operational procedures live in dedicated runbooks:
+
+- [Renew a worker node's kubelet client certificate](docs/runbooks/renew-kubelet-client-certificate.md)
+- [Raspberry Pi 5 NVMe storage nodes](docs/rpi5-nvme-storage-node.md)
+
+## Kubeconfig
 
 `admin` and `super-admin` kubeconfigs are available in the following control-plane paths:
 - `/etc/kubernetes/admin.conf`
 - `/etc/kubernetes/super-admin.conf`
 
 This [article](https://raesene.github.io/blog/2024/01/06/when-is-admin-not-admin/) depicts the differences between them.
-
-### Renew a worker node's kubelet client certificate
-
-Worker nodes join the Talos control-plane as Ubuntu machines. On join, the
-kubelet performs TLS bootstrap and mints its **own** node client certificate
-(subject `O=system:nodes, CN=system:node:<name>`), signed by the cluster CA.
-Together with its private key it is stored combined in
-`/var/lib/kubelet/pki/kubelet-client-current.pem` and is valid for one year.
-
-This certificate is **not** a copy of the control-plane certificate and does not
-track control-plane rotations. It is the node's own identity and expires on its
-own schedule. On some kubelet versions the kubelet does not rotate it by itself
-(the serving certificate, stored the same way, is rotated; the client certificate
-is not). When it expires the kubelet can no longer authenticate to the API
-server: the node goes `NotReady` and `KubeClientCertificateExpiration` fires
-against the control-plane.
-
-Renew it through the Certificates API. The script re-uses the node's existing
-private key and subject (both embedded in the certificate request), submits the
-request, **approves it explicitly** and installs the signed certificate in the
-same combined layout, then restarts the kubelet. (The built-in node client
-auto-approver only fires for a request submitted by the node's own identity; one
-created by an operator's kubectl is not, so the script approves it itself -- this
-needs the `approve` permission on `certificatesigningrequests`, i.e.
-cluster-admin or a role granting it.) It is idempotent and the private key never
-leaves the node:
-
-```bash
-TARGET_NODE=<host> ./scripts/kubelet-client-rotate.sh
-```
-
-Useful variations:
-
-```bash
-# Validate the mechanism on one node first: submits (and then deletes) the
-# certificate request, confirms it is signed, but does not touch the kubelet.
-TARGET_NODE=<host> DRY_RUN=1 ./scripts/kubelet-client-rotate.sh
-
-# Override the k8s node name (defaults to the node's hostname).
-TARGET_NODE=<host> NODE_NAME=<k8s-node-name> ./scripts/kubelet-client-rotate.sh
-```
-
-The script prints the old and new certificate subject and `notAfter` so you can
-confirm the expiry moved into the future. Repeat on each worker node. The
-kubelet is restarted, so expect a few seconds of node `NotReady` (running pods
-are briefly rescheduled off the node and back).
-
-### Raspberry Pi 5 NVMe storage nodes
-
-Storage nodes booting from onboard NVMe are provisioned with a dedicated raw partition
-for rook-ceph. See [docs/rpi5-nvme-storage-node.md](docs/rpi5-nvme-storage-node.md) for
-the migration runbook — including the golden-image flow used to set up the remaining
-nodes.
