@@ -1,9 +1,11 @@
 // Package test runs the kboot join commands end to end against a real Talos
 // control-plane cluster provisioned with Docker, an SSH/SFTP target node
 // simulated by a container attached to a dedicated Docker network, and the
-// kubeconfig-in-cluster ConfigMap the Talos bootstrap creates.
+// kubeconfig-in-cluster ConfigMap the Talos bootstrap creates. The join
+// kubeadm command's generated configuration is additionally validated against
+// a real kubeadm cluster provisioned with kind.
 //
-// The suite requires Docker and talosctl on the machine running it. All
+// The suite requires Docker, talosctl and kind on the machine running it. All
 // credentials (SSH keys, Talos and Kubernetes certificates) are generated at
 // runtime inside a temporary directory and removed afterwards; nothing
 // secret is committed or shipped to the test environment.
@@ -163,6 +165,7 @@ func deprovision(env *testEnv) {
 	runQuiet("docker", "rm", "-f", env.sshdContainer)
 	runQuiet("docker", "network", "rm", sshNetworkName)
 	runQuiet("talosctl", "cluster", "destroy", "--name", clusterName)
+	runQuiet("kind", "delete", "cluster", "--name", kubeadmClusterName)
 	_ = os.RemoveAll(env.workDir)
 }
 
@@ -170,6 +173,7 @@ func deprovision(env *testEnv) {
 // previous run, if any, so the suite can provision a fresh environment.
 func cleanLeftovers() error {
 	runQuiet("talosctl", "cluster", "destroy", "--name", clusterName)
+	runQuiet("kind", "delete", "cluster", "--name", kubeadmClusterName)
 	out, err := exec.Command("docker", "ps", "-aq", "--filter", "name="+clusterName).Output()
 	if err != nil {
 		return err

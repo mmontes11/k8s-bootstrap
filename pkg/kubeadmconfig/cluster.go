@@ -1,33 +1,34 @@
 package kubeadmconfig
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"math/big"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	bootstraputil "k8s.io/cluster-bootstrap/token/util"
 )
 
 const (
 	// BootstrapTokenTTL is how long a created bootstrap token stays valid,
 	// the default `kubeadm token create` uses.
 	BootstrapTokenTTL = 24 * time.Hour
-
-	// bootstrapTokenCharset is the character set kubeadm bootstrap tokens use.
-	bootstrapTokenCharset = "abcdefghijklmnopqrstuvwxyz0123456789"
 )
 
 // CACertHash returns the discovery hash of a CA certificate: the sha256 of
 // its public key in DER SubjectPublicKeyInfo form, prefixed with the
 // "sha256:" algorithm — the value kubeadm expects in the join configuration's
 // caCertHashes and the one the former join-config script computed with
-// openssl.
+// openssl. kubeadm's own implementation lives in cmd/kubeadm/app/util/
+// pubkeypin, which is not an importable package, so this mirrors it; the
+// join kubeadm e2e suite validates the hash against a real kubeadm cluster,
+// so a kubeadm change to the format fails the suite instead of diverging
+// silently.
 func CACertHash(certPEM []byte) (string, error) {
 	block, _ := pem.Decode(certPEM)
 	if block == nil {
@@ -45,29 +46,34 @@ func CACertHash(certPEM []byte) (string, error) {
 	return fmt.Sprintf("sha256:%x", sum), nil
 }
 
-// NewBootstrapToken generates a bootstrap token in the kubeadm format — a
-// 6-character ID and a 16-character secret, both lowercase alphanumeric —
-// together with the Secret that backs it. The returned token is "id.secret".
+// NewBootstrapToken generates a bootstrap token with the same generator
+// kubeadm's `token create` and `init` use — bootstraputil from
+// k8s.io/cluster-bootstrap — together with the Secret that backs it. The
+// returned token is "id.secret".
 func NewBootstrapToken(now time.Time) (string, *corev1.Secret, error) {
-	id, err := randomTokenPart(6)
+	generated, err := bootstraputil.GenerateBootstrapToken()
 	if err != nil {
-		return "", nil, err
+		return "", nil, fmt.Errorf("error generating bootstrap token: %w", err)
 	}
-	secret, err := randomTokenPart(16)
-	if err != nil {
-		return "", nil, err
+	id, secret, found := strings.Cut(generated, ".")
+	if !found {
+		return "", nil, fmt.Errorf("generated bootstrap token %q is not in the id.secret format", generated)
 	}
-	return id + "." + secret, newBootstrapTokenSecret(id, secret, now), nil
+	return generated, newBootstrapTokenSecret(id, secret, now), nil
 }
 
 // newBootstrapTokenSecret builds the bootstrap token Secret `kubeadm token
-// create` stores in the cluster for the token, matching the data kubeadm's
-// encodeTokenSecretData writes: the API server's bootstrap token
-// authenticator rejects the token unless the "token-id" key matches the ID
-// in the bearer token, requires "usage-bootstrap-authentication"=true and
-// reads the authenticated groups from "auth-extra-groups". The default
-// group is the one `kubeadm token create` applies, the one the node
-// bootstrap ClusterRoles are bound to.
+// create` stores in the cluster for the token. kubeadm's own encoder lives in
+// cmd/kubeadm/app/apis/bootstraptoken, which is not an importable package, so
+// this mirrors the data kubeadm's encodeTokenSecretData writes: the API
+// server's bootstrap token authenticator rejects the token unless the
+// "token-id" key matches the ID in the bearer token, requires
+// "usage-bootstrap-authentication"=true and reads the authenticated groups
+// from "auth-extra-groups". The default group is the one `kubeadm token
+// create` applies, the one the node bootstrap ClusterRoles are bound to. The
+// join kubeadm e2e suite validates the Secret against a real kubeadm cluster,
+// so a kubeadm change to this format fails the suite instead of diverging
+// silently.
 func newBootstrapTokenSecret(id, secret string, now time.Time) *corev1.Secret {
 	return &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{
@@ -85,17 +91,4 @@ func newBootstrapTokenSecret(id, secret string, now time.Time) *corev1.Secret {
 			"usage-bootstrap-signing":        []byte("true"),
 		},
 	}
-}
-
-func randomTokenPart(length int) (string, error) {
-	part := make([]byte, length)
-	charsetLen := big.NewInt(int64(len(bootstrapTokenCharset)))
-	for i := range part {
-		n, err := rand.Int(rand.Reader, charsetLen)
-		if err != nil {
-			return "", fmt.Errorf("error generating bootstrap token: %w", err)
-		}
-		part[i] = bootstrapTokenCharset[n.Int64()]
-	}
-	return string(part), nil
 }
