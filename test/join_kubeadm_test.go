@@ -89,4 +89,69 @@ var _ = Describe("join kubeadm", func() {
 		Expect(result.exitCode).To(Equal(1))
 		Expect(result.stderr).To(ContainSubstring("Error: "))
 	})
+
+	It("copies the join configuration to the target node when --target-node and --target-path are provided", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "kubeadm-join.compute.yaml")
+		targetPath := "/root/config/kubeadm-join.compute.yaml"
+		result := runKubeadmTool([]string{
+			"--config-path", configPath,
+			"--label-key", "node.mmontes.io/type",
+			"--label-value", "compute",
+			"--target-node", env.targetNodeIP,
+			"--target-path", targetPath,
+		})
+		Expect(result.exitCode).To(Equal(0), "stderr: %s", result.stderr)
+		Expect(result.stdout).To(ContainSubstring(
+			"Copying join configuration to remote node: " + env.targetNodeIP))
+		Expect(result.stdout).To(ContainSubstring(
+			"Join configuration copied to " + env.targetNodeIP + ":" + targetPath))
+
+		By("placing the generated configuration on the target node, parent directories created on the way")
+		Expect(remoteCat(targetPath)).To(Equal(readJoinConfig(configPath)))
+		Expect(remoteStat(targetPath)).To(Equal("644"))
+	})
+
+	It("copies the configuration generated without a local file from a temporary one", func() {
+		targetPath := "/root/config/kubeadm-join.no-local-file.yaml"
+		result := runKubeadmTool([]string{
+			"--target-node", env.targetNodeIP,
+			"--target-path", targetPath,
+		})
+		Expect(result.exitCode).To(Equal(0), "stderr: %s", result.stderr)
+		Expect(result.stdout).NotTo(ContainSubstring("Generating join configuration file"))
+
+		joinConfig := remoteCat(targetPath)
+		Expect(joinConfig).To(ContainSubstring("kind: JoinConfiguration"))
+		Expect(joinConfig).To(ContainSubstring("apiServerEndpoint: \"" + controlPlane + ":6443\""))
+	})
+
+	It("fails to copy the join configuration when the target node is unreachable", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "kubeadm-join.unreachable.yaml")
+		result := runKubeadmTool([]string{
+			"--config-path", configPath,
+			"--api-server-endpoint", "10.0.0.20:6443",
+			"--token", "abcdef.0123456789abcdef",
+			"--ca-cert-hash", "sha256:deadbeef",
+			"--target-node", env.unreachableNode,
+			"--target-path", "/root/config/kubeadm-join.yaml",
+		})
+		Expect(result.exitCode).To(Equal(1))
+		Expect(result.stderr).To(ContainSubstring("Error: connecting to " + env.unreachableNode))
+	})
+
+	It("rejects --target-node without --target-path and --target-path without --target-node", func() {
+		missingPath := runKubeadmTool([]string{
+			"--config-path", filepath.Join(GinkgoT().TempDir(), "kubeadm-join.yaml"),
+			"--target-node", env.targetNodeIP,
+		})
+		Expect(missingPath.exitCode).To(Equal(1))
+		Expect(missingPath.stderr).To(ContainSubstring("--target-path is required when --target-node is provided"))
+
+		missingNode := runKubeadmTool([]string{
+			"--config-path", filepath.Join(GinkgoT().TempDir(), "kubeadm-join.yaml"),
+			"--target-path", "/root/config/kubeadm-join.yaml",
+		})
+		Expect(missingNode.exitCode).To(Equal(1))
+		Expect(missingNode.stderr).To(ContainSubstring("--target-path requires --target-node"))
+	})
 })
