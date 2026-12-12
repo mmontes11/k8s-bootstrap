@@ -41,7 +41,7 @@ kboot join talos \
   --kubelet-extra-args "--node-labels=node.mmontes.io/type=<type> --register-with-taints=node.mmontes.io/type=<type>:NoSchedule"
 ```
 
-`scripts/join-config.sh` delegates to `kboot join kubeadm`. `scripts/talos-config.sh` is deprecated — use `kboot join talos` instead — but remains standalone, with no `kboot` dependency.
+`scripts/talos-config.sh` is deprecated — use `kboot join talos` instead — but remains standalone, with no `kboot` dependency.
 
 ## Node preparation
 
@@ -58,6 +58,43 @@ Once completed, reboot the node and proceed with the [installation](#installatio
 Setup the control-plane by running:
 ```bash
 sudo bash control-plane.sh
+```
+
+Generate the kubeadm join configuration files from the control-plane, one per node type. First retrieve the bootstrap values:
+
+```bash
+API_SERVER_ENDPOINT=$(kubectl config view -o jsonpath='{.clusters[0].cluster.server}' | sed s/'http[s]\?:\/\/'//)
+TOKEN=$(kubeadm token create)
+CA_CERT_HASH="sha256:$(openssl x509 -pubkey -in /etc/kubernetes/pki/ca.crt | openssl ec -pubin -outform der 2>/dev/null | sha256sum | cut -d' ' -f1)"
+```
+
+Then generate the configuration for each node type:
+
+```bash
+kboot join kubeadm \
+  --config-path config/kubeadm-join.compute.yaml \
+  --api-server-endpoint $API_SERVER_ENDPOINT \
+  --token $TOKEN \
+  --ca-cert-hash $CA_CERT_HASH \
+  --label-key node.mmontes.io/type \
+  --label-value compute
+
+kboot join kubeadm \
+  --config-path config/kubeadm-join.compute-small.yaml \
+  --api-server-endpoint $API_SERVER_ENDPOINT \
+  --token $TOKEN \
+  --ca-cert-hash $CA_CERT_HASH \
+  --label-key node.mmontes.io/type \
+  --label-value compute-small
+
+kboot join kubeadm \
+  --config-path config/kubeadm-join.storage.yaml \
+  --api-server-endpoint $API_SERVER_ENDPOINT \
+  --token $TOKEN \
+  --ca-cert-hash $CA_CERT_HASH \
+  --label-key node.mmontes.io/type \
+  --label-value storage \
+  --taint node.mmontes.io/storage
 ```
 
 Copy the kubeadm configuration files `config/kubeadm-join.<node-type>.yaml` to each node and run this command to join the cluster:
