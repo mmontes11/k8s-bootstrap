@@ -15,7 +15,6 @@ import (
 	"github.com/spf13/cobra"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
-	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/mmontes11/k8s-bootstrap/pkg/kubeadmconfig"
 	"github.com/mmontes11/k8s-bootstrap/pkg/remotecopy"
@@ -81,20 +80,15 @@ func newJoinKubeadmCmd() *cobra.Command {
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 
-			clientConfig := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
-				clientcmd.NewDefaultClientConfigLoadingRules(),
-				&clientcmd.ConfigOverrides{},
-			)
-
 			if apiServerEndpoint == "" {
-				apiServerEndpoint, err = kubeconfigEndpoint(clientConfig)
+				apiServerEndpoint, err = kubeconfigEndpoint()
 				if err != nil {
 					return err
 				}
 				logger.Info("Derived API server endpoint from the current kubeconfig context", "endpoint", apiServerEndpoint)
 			}
 
-			caCertHash, token, err = deriveClusterValues(ctx, logger, clientConfig, caCertHash, token, dryRun)
+			caCertHash, token, err = deriveClusterValues(ctx, logger, caCertHash, token, dryRun)
 			if err != nil {
 				return err
 			}
@@ -221,26 +215,14 @@ func copyConfigToNode(logger *slog.Logger, joinConfig, configPath, targetNode, t
 }
 
 // kubeconfigEndpoint returns the API server of the current kubeconfig context
-// without its scheme, the value the former join-config script derived with
-// kubectl config view.
-func kubeconfigEndpoint(clientConfig clientcmd.ClientConfig) (string, error) {
-	rawConfig, err := clientConfig.RawConfig()
+// without its scheme — the host:port form the join configuration's
+// apiServerEndpoint field takes.
+func kubeconfigEndpoint() (string, error) {
+	server, err := kubeconfigServer()
 	if err != nil {
-		return "", fmt.Errorf("error reading kubeconfig: %w", err)
+		return "", err
 	}
-	kubectlContext, ok := rawConfig.Contexts[rawConfig.CurrentContext]
-	if !ok {
-		return "", fmt.Errorf("current kubeconfig context %q not found", rawConfig.CurrentContext)
-	}
-	cluster, ok := rawConfig.Clusters[kubectlContext.Cluster]
-	if !ok {
-		return "", fmt.Errorf("cluster %q of context %q not found", kubectlContext.Cluster, rawConfig.CurrentContext)
-	}
-	endpoint := strings.TrimPrefix(strings.TrimPrefix(cluster.Server, "https://"), "http://")
-	if endpoint == "" {
-		return "", errors.New("the current kubeconfig context has no API server")
-	}
-	return endpoint, nil
+	return strings.TrimPrefix(strings.TrimPrefix(server, "https://"), "http://"), nil
 }
 
 // deriveClusterValues fills in the bootstrap values that were not provided as
@@ -249,14 +231,14 @@ func kubeconfigEndpoint(clientConfig clientcmd.ClientConfig) (string, error) {
 // bootstrap token Secret, the way `kubeadm token create` does. In dry-run mode
 // the cluster is not mutated: the token is generated locally — the same
 // generator `kubeadm token create` uses — and no Secret is created for it.
-func deriveClusterValues(ctx context.Context, logger *slog.Logger, clientConfig clientcmd.ClientConfig,
+func deriveClusterValues(ctx context.Context, logger *slog.Logger,
 	caCertHash, token string, dryRun bool,
 ) (string, string, error) {
 	if caCertHash != "" && token != "" {
 		return caCertHash, token, nil
 	}
 
-	restConfig, err := clientConfig.ClientConfig()
+	restConfig, err := kubeconfigClient().ClientConfig()
 	if err != nil {
 		return "", "", fmt.Errorf("error loading kubeconfig: %w", err)
 	}

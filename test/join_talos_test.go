@@ -178,13 +178,13 @@ var _ = Describe("join talos", func() {
 		It("requires --control-plane", func() {
 			result := runTool([]string{"--target-node", env.targetNodeIP})
 			Expect(result.exitCode).To(Equal(1))
-			Expect(result.stderr).To(Equal("Error: --control-plane is required.\n"))
+			Expect(result.stderr).To(Equal("Error: --control-plane is required\n"))
 		})
 
 		It("requires --target-node", func() {
 			result := runTool([]string{"--control-plane", controlPlane})
 			Expect(result.exitCode).To(Equal(1))
-			Expect(result.stderr).To(Equal("Error: --target-node is required.\n"))
+			Expect(result.stderr).To(Equal("Error: --target-node is required\n"))
 		})
 
 		It("rejects a kubectl context server that does not match --control-plane", func() {
@@ -204,7 +204,7 @@ var _ = Describe("join talos", func() {
 		It("fails when the target node is unreachable", func() {
 			result := runTool([]string{"--control-plane", controlPlane, "--target-node", env.unreachableNode})
 			Expect(result.exitCode).To(Equal(1))
-			Expect(result.stderr).To(ContainSubstring("Error connecting to " + env.unreachableNode))
+			Expect(result.stderr).To(ContainSubstring("Error: connecting to " + env.unreachableNode))
 		})
 
 		It("fails when the target host key is not recorded in known_hosts", func() {
@@ -230,7 +230,7 @@ var _ = Describe("join talos", func() {
 
 		result := runTool(joinArgs())
 		Expect(result.exitCode).To(Equal(1))
-		Expect(result.stderr).To(ContainSubstring("Error reading kubeconfig-in-cluster ConfigMap"))
+		Expect(result.stderr).To(ContainSubstring("Error: error reading kubeconfig-in-cluster ConfigMap"))
 	})
 })
 

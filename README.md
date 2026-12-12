@@ -48,7 +48,7 @@ kboot join talos \
   --kubelet-extra-args "--node-labels=node.mmontes.io/type=<type> --register-with-taints=node.mmontes.io/type=<type>:NoSchedule"
 ```
 
-Both `join` subcommands write timestamped progress logs to stdout; `--log-level` selects their verbosity (`debug`, `info`, `warn` or `error`, default `info`). Fatal errors keep the `Error: <message>` + exit-1 contract on stderr. The global `--dry-run` flag generates the configuration files as usual but performs no side effects: the copy to the target node is skipped, `join kubeadm` mocks the bootstrap token locally instead of creating its Secret, and `join talos` skips the kubeconfig-in-cluster ConfigMap patch — each skip is logged:
+Both `join` subcommands write timestamped progress logs to stdout; `--log-level` selects their verbosity (`debug`, `info`, `warn` or `error`, default `info`). Both fail by returning the error to Cobra, which prints `Error: <message>` on stderr and exits 1. The global `--dry-run` flag generates the configuration files as usual but performs no side effects: the copy to the target node is skipped, `join kubeadm` mocks the bootstrap token locally instead of creating its Secret, and `join talos` skips the kubeconfig-in-cluster ConfigMap patch — each skip is logged:
 
 ```bash
 kboot join talos --control-plane <host> --target-node <host> --dry-run
