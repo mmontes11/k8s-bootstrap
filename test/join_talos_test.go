@@ -36,11 +36,14 @@ var _ = Describe("join talos", func() {
 		Expect(result.exitCode).To(Equal(0), "stderr: %s", result.stderr)
 
 		By("reporting its progress the way the script did")
-		Expect(result.stdout).To(ContainSubstring("Using temporary directory: "))
-		Expect(result.stdout).To(ContainSubstring("Copying config files to remote node: " + env.targetNodeIP))
-		Expect(result.stdout).To(ContainSubstring("Config files copied successfully to " + env.targetNodeIP))
-		Expect(result.stdout).To(
-			ContainSubstring("Patching kubeconfig-in-cluster ConfigMap to use " + controlPlane + ":6443 ..."))
+		Expect(result.stdout).To(ContainSubstring("Using temporary directory"))
+		Expect(result.stdout).To(ContainSubstring("path="))
+		Expect(result.stdout).To(ContainSubstring("Copying config files to remote node"))
+		Expect(result.stdout).To(ContainSubstring("target-node=" + env.targetNodeIP))
+		Expect(result.stdout).To(ContainSubstring("Config files copied successfully"))
+		Expect(result.stdout).To(ContainSubstring("target-node=" + env.targetNodeIP))
+		Expect(result.stdout).To(ContainSubstring("Patching kubeconfig-in-cluster ConfigMap"))
+		Expect(result.stdout).To(ContainSubstring("endpoint=" + controlPlane + ":6443"))
 		Expect(result.stdout).To(ContainSubstring("configmap/kubeconfig-in-cluster patched"))
 		Expect(result.stdout).To(ContainSubstring("ConfigMap patched successfully."))
 

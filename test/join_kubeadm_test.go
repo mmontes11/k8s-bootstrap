@@ -39,10 +39,12 @@ var _ = Describe("join kubeadm", func() {
 
 		By("reporting the values it derived")
 		Expect(result.stdout).To(ContainSubstring(
-			"Derived API server endpoint from the current kubeconfig context: " + controlPlane + ":6443"))
+			"Derived API server endpoint from the current kubeconfig context"))
+		Expect(result.stdout).To(ContainSubstring("endpoint=" + controlPlane + ":6443"))
 		Expect(result.stdout).To(ContainSubstring(
-			"Derived CA certificate hash from the kube-root-ca.crt ConfigMap: sha256:"))
-		Expect(result.stdout).To(ContainSubstring("Created bootstrap token "))
+			"Derived CA certificate hash from the kube-root-ca.crt ConfigMap"))
+		Expect(result.stdout).To(ContainSubstring("ca-cert-hash=sha256:"))
+		Expect(result.stdout).To(ContainSubstring("Created bootstrap token"))
 
 		By("rendering the join configuration with the derived values")
 		joinConfig := readJoinConfig(configPath)
@@ -104,10 +106,10 @@ var _ = Describe("join kubeadm", func() {
 			"--target-path", targetPath,
 		})
 		Expect(result.exitCode).To(Equal(0), "stderr: %s", result.stderr)
-		Expect(result.stdout).To(ContainSubstring(
-			"Copying join configuration to remote node: " + env.targetNodeIP))
-		Expect(result.stdout).To(ContainSubstring(
-			"Join configuration copied to " + env.targetNodeIP + ":" + targetPath))
+		Expect(result.stdout).To(ContainSubstring("Copying join configuration to remote node"))
+		Expect(result.stdout).To(ContainSubstring("target-node=" + env.targetNodeIP))
+		Expect(result.stdout).To(ContainSubstring("Join configuration copied"))
+		Expect(result.stdout).To(ContainSubstring("target-path=" + targetPath))
 
 		By("placing the generated configuration on the target node, parent directories created on the way")
 		Expect(remoteCat(targetPath)).To(Equal(readJoinConfig(configPath)))
@@ -171,7 +173,7 @@ var _ = Describe("join kubeadm", func() {
 		result := runKubeadmTool(append(append([]string{}, baseFlags...), "--log-level", "debug"))
 		Expect(result.exitCode).To(Equal(0), "stderr: %s", result.stderr)
 		Expect(result.stdout).To(MatchRegexp(
-			`^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} INFO: Generating join configuration file`))
+			`^time=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2}) level=INFO msg="Generating join configuration file"`))
 
 		By("dropping the messages below the level")
 		quiet := runKubeadmTool(append(append([]string{}, baseFlags...), "--log-level", "error"))
