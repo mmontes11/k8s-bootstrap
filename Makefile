@@ -56,9 +56,6 @@ release: goreleaser ## Test release locally.
 
 RUN_KUBEADM_FLAGS ?= \
 	--config-path=config/kubeadm-join.storage.yaml \
-	--api-server-endpoint=10.0.0.20:6443 \
-	--token=token \
-	--ca-cert-hash=sha256:hash \
 	--label-key=node.mmontes.io/type \
 	--label-value=storage \
 	--taint=node.mmontes.io/storage
@@ -68,7 +65,7 @@ run-kubeadm: ## Run kboot join kubeadm with RUN_KUBEADM_FLAGS.
 	$(GO) run ./cmd/kboot join kubeadm $(RUN_KUBEADM_FLAGS)
 
 RUN_TALOS_FLAGS ?= \
-	--control-plane=10.0.0.20 \
+	--control-plane=10.0.0.12 \
 	--target-node=10.0.0.30 \
 	--kubelet-extra-args="--node-labels=node.mmontes.io/type=compute --register-with-taints=node.mmontes.io/type=compute:NoSchedule"
 
