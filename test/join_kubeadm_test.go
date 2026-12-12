@@ -157,4 +157,30 @@ var _ = Describe("join kubeadm", func() {
 		Expect(missingNode.exitCode).To(Equal(1))
 		Expect(missingNode.stderr).To(ContainSubstring("--target-path requires --target-node"))
 	})
+
+	It("logs timestamped progress to stdout and honors --log-level", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "kubeadm-join.log-level.yaml")
+		baseFlags := []string{
+			"--config-path", configPath,
+			"--api-server-endpoint", "10.0.0.20:6443",
+			"--token", "abcdef.0123456789abcdef",
+			"--ca-cert-hash", "sha256:deadbeef",
+		}
+
+		By("timestamping the progress logs")
+		result := runKubeadmTool(append(append([]string{}, baseFlags...), "--log-level", "debug"))
+		Expect(result.exitCode).To(Equal(0), "stderr: %s", result.stderr)
+		Expect(result.stdout).To(MatchRegexp(
+			`^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} INFO: Generating join configuration file`))
+
+		By("dropping the messages below the level")
+		quiet := runKubeadmTool(append(append([]string{}, baseFlags...), "--log-level", "error"))
+		Expect(quiet.exitCode).To(Equal(0), "stderr: %s", quiet.stderr)
+		Expect(quiet.stdout).NotTo(ContainSubstring("Generating join configuration file"))
+
+		By("failing on an unknown level")
+		invalid := runKubeadmTool(append(append([]string{}, baseFlags...), "--log-level", "verbose"))
+		Expect(invalid.exitCode).To(Equal(1))
+		Expect(invalid.stderr).To(ContainSubstring("Error: invalid --log-level"))
+	})
 })

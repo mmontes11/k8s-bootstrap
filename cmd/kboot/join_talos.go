@@ -68,6 +68,11 @@ func runJoinTalos(cmd *cobra.Command) {
 	log.SetFlags(0)
 	log.SetPrefix("Error: ")
 
+	logger, err := cmdLogger(cmd)
+	if err != nil {
+		log.Fatalf("%v", err)
+	}
+
 	controlPlane, _ := cmd.Flags().GetString("control-plane")
 	if controlPlane == "" {
 		log.Fatalf("--control-plane is required.")
@@ -100,7 +105,7 @@ func runJoinTalos(cmd *cobra.Command) {
 	if err != nil {
 		log.Fatalf("Error creating temporary directory: %v", err)
 	}
-	fmt.Printf("Using temporary directory: %s\n", configDir)
+	logger.infof("Using temporary directory: %s", configDir)
 
 	// Interrupting the command cancels the API calls it has in flight.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -134,13 +139,13 @@ func runJoinTalos(cmd *cobra.Command) {
 	}
 	writeFile(filepath.Join(configDir, "20-talos.conf"), kubeletServiceDropIn)
 
-	copyToNode(configDir, targetNode)
+	copyToNode(logger, configDir, targetNode)
 
-	fmt.Printf("Patching kubeconfig-in-cluster ConfigMap to use %s:6443 ...\n", controlPlane)
-	if patchConfigMap(ctx, controlPlane) {
-		fmt.Println("ConfigMap patched successfully.")
+	logger.infof("Patching kubeconfig-in-cluster ConfigMap to use %s:6443 ...", controlPlane)
+	if patchConfigMap(logger, ctx, controlPlane) {
+		logger.infof("ConfigMap patched successfully.")
 	} else {
-		fmt.Println("ConfigMap already up to date.")
+		logger.infof("ConfigMap already up to date.")
 	}
 }
 
@@ -232,8 +237,8 @@ func kubeletConfig(ctx context.Context, talosClient *talosclient.Client) (string
 // copyToNode copies the generated files to the kubelet directories on the
 // target node over SSH/SFTP, the shared remotecopy utilities doing the
 // connecting, the directory creation and the uploading.
-func copyToNode(configDir, targetNode string) {
-	fmt.Printf("Copying config files to remote node: %s\n", targetNode)
+func copyToNode(logger *logger, configDir, targetNode string) {
+	logger.infof("Copying config files to remote node: %s", targetNode)
 
 	client, err := remotecopy.Dial(targetNode)
 	if err != nil {
@@ -253,14 +258,14 @@ func copyToNode(configDir, targetNode string) {
 		}
 	}
 
-	fmt.Printf("Config files copied successfully to %s\n", targetNode)
+	logger.infof("Config files copied successfully to %s", targetNode)
 }
 
 // patchConfigMap replaces the in-cluster API server URL of the
 // kubeconfig-in-cluster ConfigMap with the Talos control-plane API server. It
 // is idempotent: when the ConfigMap already points at the control plane no
 // update is issued, and it reports whether anything was patched.
-func patchConfigMap(ctx context.Context, controlPlane string) bool {
+func patchConfigMap(logger *logger, ctx context.Context, controlPlane string) bool {
 	clientConfig := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
 		clientcmd.NewDefaultClientConfigLoadingRules(),
 		&clientcmd.ConfigOverrides{},
@@ -282,7 +287,7 @@ func patchConfigMap(ctx context.Context, controlPlane string) bool {
 
 	rewritten := talosconfig.RewriteConfigMapURLs(configMap.Data, controlPlane)
 	if maps.Equal(configMap.Data, rewritten) {
-		fmt.Println("configmap/kubeconfig-in-cluster already up to date")
+		logger.infof("configmap/kubeconfig-in-cluster already up to date")
 		return false
 	}
 
@@ -292,7 +297,7 @@ func patchConfigMap(ctx context.Context, controlPlane string) bool {
 	if _, err := configMaps.Update(ctx, configMap, metav1.UpdateOptions{}); err != nil {
 		log.Fatalf("Error updating kubeconfig-in-cluster ConfigMap: %v", err)
 	}
-	fmt.Println("configmap/kubeconfig-in-cluster patched")
+	logger.infof("configmap/kubeconfig-in-cluster patched")
 	return true
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/signal"
 	"strings"
@@ -57,6 +56,11 @@ func newJoinKubeadmCmd() *cobra.Command {
 				return errors.New("--target-path requires --target-node")
 			}
 
+			logger, err := cmdLogger(cmd)
+			if err != nil {
+				return err
+			}
+
 			// Interrupting the command cancels the API calls it has in flight.
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
@@ -67,16 +71,14 @@ func newJoinKubeadmCmd() *cobra.Command {
 			)
 
 			if apiServerEndpoint == "" {
-				var err error
 				apiServerEndpoint, err = kubeconfigEndpoint(clientConfig)
 				if err != nil {
 					return err
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "Derived API server endpoint from the current kubeconfig context: %s\n", apiServerEndpoint)
+				logger.infof("Derived API server endpoint from the current kubeconfig context: %s", apiServerEndpoint)
 			}
 
-			var err error
-			caCertHash, token, err = deriveClusterValues(ctx, cmd.OutOrStdout(), clientConfig, caCertHash, token)
+			caCertHash, token, err = deriveClusterValues(ctx, logger, clientConfig, caCertHash, token)
 			if err != nil {
 				return err
 			}
@@ -103,7 +105,7 @@ func newJoinKubeadmCmd() *cobra.Command {
 			// node it comes from that file, or from a temporary one when
 			// there is no local file.
 			if configPath != "" {
-				fmt.Fprintf(cmd.OutOrStdout(), "Generating join configuration file: %v\n", configPath)
+				logger.infof("Generating join configuration file: %v", configPath)
 				file, err := os.Create(configPath)
 				if err != nil {
 					return fmt.Errorf("error opening %q file: %w", configPath, err)
@@ -120,7 +122,7 @@ func newJoinKubeadmCmd() *cobra.Command {
 			}
 
 			if targetNode != "" {
-				if err := copyConfigToNode(cmd.OutOrStdout(), joinConfig, configPath, targetNode, targetPath); err != nil {
+				if err := copyConfigToNode(logger, joinConfig, configPath, targetNode, targetPath); err != nil {
 					return err
 				}
 			}
@@ -153,7 +155,7 @@ func newJoinKubeadmCmd() *cobra.Command {
 // copyConfigToNode copies the generated join configuration to the target node
 // over SSH/SFTP. When the configuration has no local file of its own it comes
 // from a temporary one.
-func copyConfigToNode(out io.Writer, joinConfig, configPath, targetNode, targetPath string) error {
+func copyConfigToNode(logger *logger, joinConfig, configPath, targetNode, targetPath string) error {
 	source := configPath
 	if source == "" {
 		tmpFile, err := os.CreateTemp("", "kubeadm-join-*.yaml")
@@ -171,7 +173,8 @@ func copyConfigToNode(out io.Writer, joinConfig, configPath, targetNode, targetP
 		source = tmpFile.Name()
 	}
 
-	fmt.Fprintf(out, "Copying join configuration to remote node: %s\n", targetNode)
+	logger.debugf("Copying the join configuration from %s", source)
+	logger.infof("Copying join configuration to remote node: %s", targetNode)
 	client, err := remotecopy.Dial(targetNode)
 	if err != nil {
 		return err
@@ -181,7 +184,7 @@ func copyConfigToNode(out io.Writer, joinConfig, configPath, targetNode, targetP
 	if err := client.Upload(source, targetPath); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "Join configuration copied to %s:%s\n", targetNode, targetPath)
+	logger.infof("Join configuration copied to %s:%s", targetNode, targetPath)
 	return nil
 }
 
@@ -212,7 +215,7 @@ func kubeconfigEndpoint(clientConfig clientcmd.ClientConfig) (string, error) {
 // flags, deriving them from the cluster the kubeconfig points at: the CA
 // certificate hash from the kube-root-ca.crt ConfigMap and the token as a
 // bootstrap token Secret, the way `kubeadm token create` does.
-func deriveClusterValues(ctx context.Context, out io.Writer, clientConfig clientcmd.ClientConfig,
+func deriveClusterValues(ctx context.Context, logger *logger, clientConfig clientcmd.ClientConfig,
 	caCertHash, token string,
 ) (string, string, error) {
 	if caCertHash != "" && token != "" {
@@ -233,7 +236,7 @@ func deriveClusterValues(ctx context.Context, out io.Writer, clientConfig client
 		if err != nil {
 			return "", "", err
 		}
-		fmt.Fprintf(out, "Derived CA certificate hash from the kube-root-ca.crt ConfigMap: %s\n", caCertHash)
+		logger.infof("Derived CA certificate hash from the kube-root-ca.crt ConfigMap: %s", caCertHash)
 	}
 
 	if token == "" {
@@ -242,7 +245,7 @@ func deriveClusterValues(ctx context.Context, out io.Writer, clientConfig client
 			return "", "", err
 		}
 		// The token is never displayed over stdout — not even its ID.
-		fmt.Fprintf(out, "Created bootstrap token (expires in %s)\n", kubeadmconfig.BootstrapTokenTTL)
+		logger.infof("Created bootstrap token (expires in %s)", kubeadmconfig.BootstrapTokenTTL)
 	}
 
 	return caCertHash, token, nil
