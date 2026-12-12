@@ -65,31 +65,32 @@ Setup the control-plane by running:
 sudo bash control-plane.sh
 ```
 
-Generate the kubeadm join configuration files from the control-plane, one per node type:
+Generate the kubeadm join configuration for each node from the control-plane and copy it to the node in one step — `kboot` derives the API server endpoint, the bootstrap token and the CA certificate hash from the cluster, and copies the generated configuration to `--target-node` over SSH/SFTP. One invocation per node, with the labels and taint of its node type:
 
 ```bash
 kboot join kubeadm \
-  --config-path config/kubeadm-join.compute.yaml \
+  --target-node <compute-node> \
+  --target-path /home/mmontes/kubeadm-join.compute.yaml \
   --label-key node.mmontes.io/type \
   --label-value compute
 
 kboot join kubeadm \
-  --config-path config/kubeadm-join.compute-small.yaml \
+  --target-node <compute-small-node> \
+  --target-path /home/mmontes/kubeadm-join.compute-small.yaml \
   --label-key node.mmontes.io/type \
   --label-value compute-small
 
 kboot join kubeadm \
-  --config-path config/kubeadm-join.storage.yaml \
+  --target-node <storage-node> \
+  --target-path /home/mmontes/kubeadm-join.storage.yaml \
   --label-key node.mmontes.io/type \
   --label-value storage \
   --taint node.mmontes.io/storage
 ```
 
-`kboot` derives the API server endpoint, the bootstrap token and the CA certificate hash from the cluster.
-
-Copy the kubeadm configuration files `config/kubeadm-join.<node-type>.yaml` to each node — `kboot join kubeadm` copies them itself when `--target-node` and `--target-path` are provided — and run this command to join the cluster:
+Then run this command on the node to join the cluster:
 ```bash
-sudo bash node.sh 'config/kubeadm-join.<node-type>.yaml' 
+sudo bash node.sh '/home/mmontes/kubeadm-join.<node-type>.yaml'
 ``` 
 
 Run this on the control-plane for bootstrapping the [infrastructure](https://github.com/mmontes11/k8s-infrastructure):
