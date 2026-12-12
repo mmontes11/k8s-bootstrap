@@ -10,9 +10,9 @@ import (
 	"github.com/mmontes11/k8s-bootstrap/pkg/kubeadmconfig"
 )
 
-// newJoinKubeCmd builds the join kube command: it generates the kubeadm join
-// configuration an Ubuntu node needs to join a kubeadm cluster.
-func newJoinKubeCmd() *cobra.Command {
+// newJoinKubeadmCmd builds the join kubeadm command: it generates the kubeadm
+// join configuration an Ubuntu node needs to join a kubeadm cluster.
+func newJoinKubeadmCmd() *cobra.Command {
 	var (
 		configPath        string
 		apiServerEndpoint string
@@ -24,7 +24,7 @@ func newJoinKubeCmd() *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "kube",
+		Use:   "kubeadm",
 		Short: "Generate the kubeadm join configuration for a node",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if apiServerEndpoint == "" || token == "" || caCertHash == "" {

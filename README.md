@@ -20,10 +20,10 @@ This Kubernetes installation has been verified on Ubuntu 24.04.
 
 `kboot` is the CLI this repository ships for the cluster join operations — installed by [k8s-tooling](https://github.com/mmontes11/k8s-tooling) — the `join` command has one subcommand per cluster type:
 
-- `kboot join kube` — renders a kubeadm join configuration file for a node:
+- `kboot join kubeadm` — renders a kubeadm join configuration file for a node:
 
 ```bash
-kboot join kube \
+kboot join kubeadm \
   --config-path ./config/kubeadm-join.compute.yaml \
   --api-server-endpoint <api-server>:6443 \
   --token <token> \
@@ -41,7 +41,7 @@ kboot join talos \
   --kubelet-extra-args "--node-labels=node.mmontes.io/type=<type> --register-with-taints=node.mmontes.io/type=<type>:NoSchedule"
 ```
 
-`scripts/join-config.sh` delegates to `kboot join kube`. `scripts/talos-config.sh` is deprecated — use `kboot join talos` instead — but remains standalone, with no `kboot` dependency.
+`scripts/join-config.sh` delegates to `kboot join kubeadm`. `scripts/talos-config.sh` is deprecated — use `kboot join talos` instead — but remains standalone, with no `kboot` dependency.
 
 ### Node preparation
 

@@ -11,6 +11,6 @@ func newJoinCmd() *cobra.Command {
 		Use:   "join",
 		Short: "Join a node to a cluster",
 	}
-	cmd.AddCommand(newJoinKubeCmd(), newJoinTalosCmd())
+	cmd.AddCommand(newJoinKubeadmCmd(), newJoinTalosCmd())
 	return cmd
 }
