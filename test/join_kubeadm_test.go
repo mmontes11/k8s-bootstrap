@@ -221,6 +221,17 @@ var _ = Describe("join kubeadm", func() {
 		Expect(missingNode.stderr).To(ContainSubstring("--target-path requires --target-node"))
 	})
 
+	It("rejects a --token that is not a bootstrap token", func() {
+		result := runKubeadmTool([]string{
+			"--config-path", filepath.Join(GinkgoT().TempDir(), "kubeadm-join.yaml"),
+			"--api-server-endpoint", "10.0.0.20:6443",
+			"--token", "not-a-bootstrap-token",
+			"--ca-cert-hash", "sha256:deadbeef",
+		})
+		Expect(result.exitCode).To(Equal(1))
+		Expect(result.stderr).To(ContainSubstring("--token must be a bootstrap token"))
+	})
+
 	It("logs timestamped progress to stdout and honors --log-level", func() {
 		configPath := filepath.Join(GinkgoT().TempDir(), "kubeadm-join.log-level.yaml")
 		baseFlags := []string{
