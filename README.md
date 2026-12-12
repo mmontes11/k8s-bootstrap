@@ -29,6 +29,17 @@ kboot join kubeadm \
   --label-value compute
 ```
 
+Providing `--target-node <host>` and `--target-path <path>` also copies the generated configuration to the node over SSH/SFTP — the same SSH rules as `kboot join talos`: root access, the host key in `known_hosts`, the SSH agent or the default identity files — so the configuration does not have to be copied by hand:
+
+```bash
+kboot join kubeadm \
+  --config-path ./config/kubeadm-join.compute.yaml \
+  --label-key node.mmontes.io/type \
+  --label-value compute \
+  --target-node 10.0.0.21 \
+  --target-path /root/config/kubeadm-join.compute.yaml
+```
+
 - `kboot join talos` — generates the kubelet configuration files for an Ubuntu node joining a Talos control-plane, copies them to the target node and patches the kubeconfig-in-cluster ConfigMap. It is idempotent: pointing it at an already-configured node has no side effects:
 
 ```bash
@@ -77,7 +88,7 @@ kboot join kubeadm \
 
 `kboot` derives the API server endpoint, the bootstrap token and the CA certificate hash from the cluster.
 
-Copy the kubeadm configuration files `config/kubeadm-join.<node-type>.yaml` to each node and run this command to join the cluster:
+Copy the kubeadm configuration files `config/kubeadm-join.<node-type>.yaml` to each node — `kboot join kubeadm` copies them itself when `--target-node` and `--target-path` are provided — and run this command to join the cluster:
 ```bash
 sudo bash node.sh 'config/kubeadm-join.<node-type>.yaml' 
 ``` 

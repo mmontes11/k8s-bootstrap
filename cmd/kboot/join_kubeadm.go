@@ -17,6 +17,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/mmontes11/k8s-bootstrap/pkg/kubeadmconfig"
+	"github.com/mmontes11/k8s-bootstrap/pkg/remotecopy"
 )
 
 // newJoinKubeadmCmd builds the join kubeadm command: it generates the kubeadm
@@ -28,6 +29,10 @@ import (
 // kube-root-ca.crt ConfigMap and the token as a bootstrap token Secret, the
 // way `kubeadm token create` does — instead of shelling out to kubectl,
 // kubeadm and openssl.
+//
+// The --target-node and --target-path flags copy the generated configuration
+// to the node over SSH/SFTP with the shared pkg/remotecopy utilities, so the
+// file does not have to be copied by hand before node.sh runs.
 func newJoinKubeadmCmd() *cobra.Command {
 	var (
 		configPath        string
@@ -37,12 +42,21 @@ func newJoinKubeadmCmd() *cobra.Command {
 		labelKey          string
 		labelValue        string
 		taint             string
+		targetNode        string
+		targetPath        string
 	)
 
 	cmd := &cobra.Command{
 		Use:   "kubeadm",
 		Short: "Generate the kubeadm join configuration for a node",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if targetNode != "" && targetPath == "" {
+				return errors.New("--target-path is required when --target-node is provided")
+			}
+			if targetNode == "" && targetPath != "" {
+				return errors.New("--target-path requires --target-node")
+			}
+
 			// Interrupting the command cancels the API calls it has in flight.
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
@@ -84,20 +98,31 @@ func newJoinKubeadmCmd() *cobra.Command {
 				return fmt.Errorf("error getting join configuration: %w", err)
 			}
 
-			writer := cmd.OutOrStdout()
+			// The generated configuration is written to --config-path when
+			// provided, to stdout otherwise; when it is copied to a target
+			// node it comes from that file, or from a temporary one when
+			// there is no local file.
 			if configPath != "" {
-				fmt.Fprintf(writer, "Generating join configuration file: %v\n", configPath)
+				fmt.Fprintf(cmd.OutOrStdout(), "Generating join configuration file: %v\n", configPath)
 				file, err := os.Create(configPath)
 				if err != nil {
 					return fmt.Errorf("error opening %q file: %w", configPath, err)
 				}
 				defer func() { _ = file.Close() }()
 
-				writer = file
+				if _, err := file.Write([]byte(joinConfig)); err != nil {
+					return fmt.Errorf("error writing join configuration: %w", err)
+				}
+			} else if targetNode == "" {
+				if _, err := cmd.OutOrStdout().Write([]byte(joinConfig)); err != nil {
+					return fmt.Errorf("error writing join configuration: %w", err)
+				}
 			}
 
-			if _, err := writer.Write([]byte(joinConfig)); err != nil {
-				return fmt.Errorf("error writing join configuration: %w", err)
+			if targetNode != "" {
+				if err := copyConfigToNode(cmd.OutOrStdout(), joinConfig, configPath, targetNode, targetPath); err != nil {
+					return err
+				}
 			}
 			return nil
 		},
@@ -116,8 +141,48 @@ func newJoinKubeadmCmd() *cobra.Command {
 	cmd.Flags().StringVar(&labelKey, "label-key", "", "Label key to be added to the Node.")
 	cmd.Flags().StringVar(&labelValue, "label-value", "", "Label value to be added to the Node.")
 	cmd.Flags().StringVar(&taint, "taint", "", "Taint to be added to the Node.")
+	cmd.Flags().StringVar(&targetNode, "target-node", "",
+		"Address of the node to copy the join configuration to. The configuration is copied over SSH/SFTP; "+
+			"--target-path is required.")
+	cmd.Flags().StringVar(&targetPath, "target-path", "",
+		"Path the join configuration is copied to on the target node. Requires --target-node.")
 
 	return cmd
+}
+
+// copyConfigToNode copies the generated join configuration to the target node
+// over SSH/SFTP. When the configuration has no local file of its own it comes
+// from a temporary one.
+func copyConfigToNode(out io.Writer, joinConfig, configPath, targetNode, targetPath string) error {
+	source := configPath
+	if source == "" {
+		tmpFile, err := os.CreateTemp("", "kubeadm-join-*.yaml")
+		if err != nil {
+			return fmt.Errorf("error creating temporary file: %w", err)
+		}
+		defer func() { _ = os.Remove(tmpFile.Name()) }()
+
+		if _, err := tmpFile.Write([]byte(joinConfig)); err != nil {
+			return fmt.Errorf("error writing temporary file: %w", err)
+		}
+		if err := tmpFile.Close(); err != nil {
+			return fmt.Errorf("error closing temporary file: %w", err)
+		}
+		source = tmpFile.Name()
+	}
+
+	fmt.Fprintf(out, "Copying join configuration to remote node: %s\n", targetNode)
+	client, err := remotecopy.Dial(targetNode)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = client.Close() }()
+
+	if err := client.Upload(source, targetPath); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Join configuration copied to %s:%s\n", targetNode, targetPath)
+	return nil
 }
 
 // kubeconfigEndpoint returns the API server of the current kubeconfig context
