@@ -127,6 +127,7 @@ var _ = Describe("join talos", func() {
 			"/usr/lib/systemd/system/kubelet.service.d/20-talos.conf").CombinedOutput()
 		Expect(err).NotTo(HaveOccurred(), "removing the kubelet files: %s", strings.TrimSpace(string(out)))
 
+		configMapBefore := getTargetConfigMap()
 		result := runTool(append(joinArgs(), "--dry-run"))
 		Expect(result.exitCode).To(Equal(0), "stderr: %s", result.stderr)
 
@@ -160,6 +161,17 @@ var _ = Describe("join talos", func() {
 		} {
 			remoteMissing(path)
 		}
+
+		By("logging the skipped ConfigMap patch")
+		Expect(result.stdout).To(ContainSubstring(
+			"Dry-run mode: skipping the kubeconfig-in-cluster ConfigMap patch"))
+		Expect(result.stdout).NotTo(ContainSubstring("Patching kubeconfig-in-cluster ConfigMap"))
+		Expect(result.stdout).NotTo(ContainSubstring("configmap/kubeconfig-in-cluster patched"))
+
+		By("leaving the kubeconfig-in-cluster ConfigMap untouched")
+		configMapAfter := getTargetConfigMap()
+		Expect(configMapAfter.ResourceVersion).To(Equal(configMapBefore.ResourceVersion))
+		Expect(configMapAfter.Data).To(Equal(configMapBefore.Data))
 	})
 
 	Context("preflight failures", func() {

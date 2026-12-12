@@ -19,7 +19,7 @@ func main() {
 	rootCmd.PersistentFlags().String("log-level", "info",
 		"Log level of the timestamped stdout logs: debug, info, warn or error")
 	rootCmd.PersistentFlags().Bool("dry-run", false,
-		"Generate the configuration files as usual without copying them to the target node")
+		"Generate the configuration files as usual without copying them to the target node or mutating the cluster")
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)
 	}

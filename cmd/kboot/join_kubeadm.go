@@ -33,6 +33,11 @@ import (
 // The --target-node and --target-path flags copy the generated configuration
 // to the node over SSH/SFTP with the shared pkg/remotecopy utilities, so the
 // file does not have to be copied by hand before node.sh runs.
+//
+// The global --dry-run flag generates the configuration as usual but performs
+// no side effects: the copy to the target node is skipped, and when the token
+// is derived it is generated locally instead of creating the bootstrap token
+// Secret in the cluster.
 func newJoinKubeadmCmd() *cobra.Command {
 	var (
 		configPath        string
@@ -81,7 +86,7 @@ func newJoinKubeadmCmd() *cobra.Command {
 				logger.Info("Derived API server endpoint from the current kubeconfig context", "endpoint", apiServerEndpoint)
 			}
 
-			caCertHash, token, err = deriveClusterValues(ctx, logger, clientConfig, caCertHash, token)
+			caCertHash, token, err = deriveClusterValues(ctx, logger, clientConfig, caCertHash, token, dryRun)
 			if err != nil {
 				return err
 			}
@@ -143,7 +148,8 @@ func newJoinKubeadmCmd() *cobra.Command {
 		"API server endpoint used to bootstrap the Node. For example: 10.0.0.20:6443."+
 			"Derived from the current kubeconfig context when not provided.")
 	cmd.Flags().StringVar(&token, "token", "",
-		"Token used to bootstrap the Node. A bootstrap token is created in the cluster when not provided.")
+		"Token used to bootstrap the Node. A bootstrap token is created in the cluster when not provided, "+
+			"generated locally without creating the Secret in --dry-run mode.")
 	cmd.Flags().StringVar(&caCertHash, "ca-cert-hash", "",
 		"CA certificate hash used to bootstrap the Node. Derived from the cluster CA when not provided.")
 	cmd.Flags().StringVar(&labelKey, "label-key", "", "Label key to be added to the Node.")
@@ -220,9 +226,11 @@ func kubeconfigEndpoint(clientConfig clientcmd.ClientConfig) (string, error) {
 // deriveClusterValues fills in the bootstrap values that were not provided as
 // flags, deriving them from the cluster the kubeconfig points at: the CA
 // certificate hash from the kube-root-ca.crt ConfigMap and the token as a
-// bootstrap token Secret, the way `kubeadm token create` does.
+// bootstrap token Secret, the way `kubeadm token create` does. In dry-run mode
+// the cluster is not mutated: the token is generated locally — the same
+// generator `kubeadm token create` uses — and no Secret is created for it.
 func deriveClusterValues(ctx context.Context, logger *slog.Logger, clientConfig clientcmd.ClientConfig,
-	caCertHash, token string,
+	caCertHash, token string, dryRun bool,
 ) (string, string, error) {
 	if caCertHash != "" && token != "" {
 		return caCertHash, token, nil
@@ -246,12 +254,26 @@ func deriveClusterValues(ctx context.Context, logger *slog.Logger, clientConfig 
 	}
 
 	if token == "" {
-		token, err = createBootstrapToken(ctx, clientset)
-		if err != nil {
-			return "", "", err
+		if dryRun {
+			// Dry-run does not mutate the cluster: the token is mocked
+			// locally and the bootstrap token Secret is not created. The
+			// generated configuration carries a token no node can use until
+			// a real run creates it.
+			token, _, err = kubeadmconfig.NewBootstrapToken(time.Now())
+			if err != nil {
+				return "", "", err
+			}
+			// The token is never displayed over stdout — not even its ID.
+			logger.Info("Dry-run mode: mocking the bootstrap token without creating the Secret in the cluster",
+				"expires-in", kubeadmconfig.BootstrapTokenTTL)
+		} else {
+			token, err = createBootstrapToken(ctx, clientset)
+			if err != nil {
+				return "", "", err
+			}
+			// The token is never displayed over stdout — not even its ID.
+			logger.Info("Created bootstrap token", "expires-in", kubeadmconfig.BootstrapTokenTTL)
 		}
-		// The token is never displayed over stdout — not even its ID.
-		logger.Info("Created bootstrap token", "expires-in", kubeadmconfig.BootstrapTokenTTL)
 	}
 
 	return caCertHash, token, nil

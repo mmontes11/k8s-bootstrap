@@ -8,6 +8,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -159,6 +160,35 @@ var _ = Describe("join kubeadm", func() {
 
 		By("leaving the target node without the configuration")
 		remoteMissing("/root/config/kubeadm-join.dry-run.yaml")
+	})
+
+	It("mocks the bootstrap token without creating the Secret in dry-run mode", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "kubeadm-join.dry-run-token.yaml")
+		result := runKubeadmTool([]string{
+			"--config-path", configPath,
+			"--api-server-endpoint", "10.0.0.20:6443",
+			"--ca-cert-hash", "sha256:deadbeef",
+			"--dry-run",
+		})
+		Expect(result.exitCode).To(Equal(0), "stderr: %s", result.stderr)
+
+		By("generating the configuration with a locally generated token")
+		joinConfig := readJoinConfig(configPath)
+		match := bootstrapTokenPattern.FindStringSubmatch(joinConfig)
+		Expect(match).NotTo(BeNil(), "join configuration: %s", joinConfig)
+
+		By("logging the mocked token instead of creating one")
+		Expect(result.stdout).To(ContainSubstring(
+			"Dry-run mode: mocking the bootstrap token without creating the Secret in the cluster"))
+		Expect(result.stdout).NotTo(ContainSubstring("Created bootstrap token"))
+
+		By("not displaying the token over stdout")
+		Expect(result.stdout).NotTo(ContainSubstring(match[1] + "." + match[2]))
+
+		By("leaving the cluster without the bootstrap token Secret")
+		_, err := env.clientset.CoreV1().Secrets("kube-system").Get(
+			context.Background(), "bootstrap-token-"+match[1], metav1.GetOptions{})
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "unexpected error: %v", err)
 	})
 
 	It("fails to copy the join configuration when the target node is unreachable", func() {
