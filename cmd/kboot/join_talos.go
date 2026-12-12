@@ -12,6 +12,10 @@
 //
 // Running it against an already-configured node is idempotent: the files are
 // copied again unchanged and the ConfigMap patch is skipped.
+//
+// The global --dry-run flag generates the configuration files as usual but
+// performs no side effects: the copy to the target node and the ConfigMap
+// patch are skipped.
 package main
 
 import (
@@ -148,11 +152,16 @@ func runJoinTalos(cmd *cobra.Command) {
 		copyToNode(logger, configDir, targetNode)
 	}
 
-	logger.Info("Patching kubeconfig-in-cluster ConfigMap", "endpoint", controlPlane+":6443")
-	if patchConfigMap(logger, ctx, controlPlane) {
-		logger.Info("ConfigMap patched successfully.")
+	if dryRun {
+		logger.Info("Dry-run mode: skipping the kubeconfig-in-cluster ConfigMap patch",
+			"endpoint", controlPlane+":6443")
 	} else {
-		logger.Info("ConfigMap already up to date.")
+		logger.Info("Patching kubeconfig-in-cluster ConfigMap", "endpoint", controlPlane+":6443")
+		if patchConfigMap(logger, ctx, controlPlane) {
+			logger.Info("ConfigMap patched successfully.")
+		} else {
+			logger.Info("ConfigMap already up to date.")
+		}
 	}
 }
 
