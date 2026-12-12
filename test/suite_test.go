@@ -1,4 +1,4 @@
-// Package test runs the join talos command end to end against a real Talos
+// Package test runs the kboot join commands end to end against a real Talos
 // control-plane cluster provisioned with Docker, an SSH/SFTP target node
 // simulated by a container attached to a dedicated Docker network, and the
 // kubeconfig-in-cluster ConfigMap the Talos bootstrap creates.
@@ -91,9 +91,9 @@ type testEnv struct {
 
 var env *testEnv
 
-func TestTalosConfig(t *testing.T) {
+func TestJoin(t *testing.T) {
 	RegisterFailHandler(Fail)
-	RunSpecs(t, "join talos Test Suite")
+	RunSpecs(t, "kboot join Test Suite")
 }
 
 var _ = BeforeSuite(func() {
