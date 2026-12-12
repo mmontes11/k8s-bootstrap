@@ -41,7 +41,7 @@ kboot join talos \
   --kubelet-extra-args "--node-labels=node.mmontes.io/type=<type> --register-with-taints=node.mmontes.io/type=<type>:NoSchedule"
 ```
 
-The former entry-point scripts (`scripts/join-config.sh` and `scripts/talos-config.sh`) are deprecated: they print a deprecation warning and delegate to `kboot`.
+`scripts/join-config.sh` delegates to `kboot join kube`. `scripts/talos-config.sh` is deprecated — use `kboot join talos` instead — but remains standalone, with no `kboot` dependency.
 
 ### Node preparation
 
