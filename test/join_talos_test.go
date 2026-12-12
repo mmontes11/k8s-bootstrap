@@ -197,7 +197,14 @@ func joinArgs() []string {
 // runTool runs the command under test with the suite environment, the given
 // command arguments and the given KEY=VALUE environment overrides.
 func runTool(args []string, envOverrides ...string) toolResult {
-	cmd := exec.Command(env.binPath, append([]string{"join", "talos"}, args...)...)
+	return runToolCmd(append([]string{"join", "talos"}, args...), envOverrides...)
+}
+
+// runToolCmd runs the kboot command with the given arguments — the subcommand
+// path included — under the suite environment and the given KEY=VALUE
+// environment overrides.
+func runToolCmd(binArgs []string, envOverrides ...string) toolResult {
+	cmd := exec.Command(env.binPath, binArgs...)
 	cmd.Env = append(baseToolEnv(), envOverrides...)
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout

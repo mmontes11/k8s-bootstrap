@@ -1,17 +1,33 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/mmontes11/k8s-bootstrap/pkg/kubeadmconfig"
 )
 
 // newJoinKubeadmCmd builds the join kubeadm command: it generates the kubeadm
 // join configuration an Ubuntu node needs to join a kubeadm cluster.
+//
+// The --api-server-endpoint, --token and --ca-cert-hash flags are optional:
+// when omitted, the values are derived from the cluster with Go libraries —
+// the endpoint from the current kubeconfig context, the CA hash from the
+// kube-root-ca.crt ConfigMap and the token as a bootstrap token Secret, the
+// way `kubeadm token create` does — instead of shelling out to kubectl,
+// kubeadm and openssl.
 func newJoinKubeadmCmd() *cobra.Command {
 	var (
 		configPath        string
@@ -27,8 +43,28 @@ func newJoinKubeadmCmd() *cobra.Command {
 		Use:   "kubeadm",
 		Short: "Generate the kubeadm join configuration for a node",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if apiServerEndpoint == "" || token == "" || caCertHash == "" {
-				return errors.New("api-server-endpoint, token and ca-cert-hash flags are mandatory")
+			// Interrupting the command cancels the API calls it has in flight.
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+
+			clientConfig := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
+				clientcmd.NewDefaultClientConfigLoadingRules(),
+				&clientcmd.ConfigOverrides{},
+			)
+
+			if apiServerEndpoint == "" {
+				var err error
+				apiServerEndpoint, err = kubeconfigEndpoint(clientConfig)
+				if err != nil {
+					return err
+				}
+				fmt.Fprintf(cmd.OutOrStdout(), "Derived API server endpoint from the current kubeconfig context: %s\n", apiServerEndpoint)
+			}
+
+			var err error
+			caCertHash, token, err = deriveClusterValues(ctx, cmd.OutOrStdout(), clientConfig, caCertHash, token)
+			if err != nil {
+				return err
 			}
 
 			opts := []kubeadmconfig.Option{
@@ -71,12 +107,105 @@ func newJoinKubeadmCmd() *cobra.Command {
 		"Path where the join configuration will be written. For example: config/kubeadm-join.yaml."+
 			"If not provided, stdout is used.")
 	cmd.Flags().StringVar(&apiServerEndpoint, "api-server-endpoint", "",
-		"API server endpoint used to bootstrap the Node. For example: 10.0.0.20:6443.")
-	cmd.Flags().StringVar(&token, "token", "", "Token used to bootstrap the Node.")
-	cmd.Flags().StringVar(&caCertHash, "ca-cert-hash", "", "CA certificate hash used to bootstrap the Node.")
+		"API server endpoint used to bootstrap the Node. For example: 10.0.0.20:6443."+
+			"Derived from the current kubeconfig context when not provided.")
+	cmd.Flags().StringVar(&token, "token", "",
+		"Token used to bootstrap the Node. A bootstrap token is created in the cluster when not provided.")
+	cmd.Flags().StringVar(&caCertHash, "ca-cert-hash", "",
+		"CA certificate hash used to bootstrap the Node. Derived from the cluster CA when not provided.")
 	cmd.Flags().StringVar(&labelKey, "label-key", "", "Label key to be added to the Node.")
 	cmd.Flags().StringVar(&labelValue, "label-value", "", "Label value to be added to the Node.")
 	cmd.Flags().StringVar(&taint, "taint", "", "Taint to be added to the Node.")
 
 	return cmd
+}
+
+// kubeconfigEndpoint returns the API server of the current kubeconfig context
+// without its scheme, the value the former join-config script derived with
+// kubectl config view.
+func kubeconfigEndpoint(clientConfig clientcmd.ClientConfig) (string, error) {
+	rawConfig, err := clientConfig.RawConfig()
+	if err != nil {
+		return "", fmt.Errorf("error reading kubeconfig: %w", err)
+	}
+	kubectlContext, ok := rawConfig.Contexts[rawConfig.CurrentContext]
+	if !ok {
+		return "", fmt.Errorf("current kubeconfig context %q not found", rawConfig.CurrentContext)
+	}
+	cluster, ok := rawConfig.Clusters[kubectlContext.Cluster]
+	if !ok {
+		return "", fmt.Errorf("cluster %q of context %q not found", kubectlContext.Cluster, rawConfig.CurrentContext)
+	}
+	endpoint := strings.TrimPrefix(strings.TrimPrefix(cluster.Server, "https://"), "http://")
+	if endpoint == "" {
+		return "", errors.New("the current kubeconfig context has no API server")
+	}
+	return endpoint, nil
+}
+
+// deriveClusterValues fills in the bootstrap values that were not provided as
+// flags, deriving them from the cluster the kubeconfig points at: the CA
+// certificate hash from the kube-root-ca.crt ConfigMap and the token as a
+// bootstrap token Secret, the way `kubeadm token create` does.
+func deriveClusterValues(ctx context.Context, out io.Writer, clientConfig clientcmd.ClientConfig,
+	caCertHash, token string,
+) (string, string, error) {
+	if caCertHash != "" && token != "" {
+		return caCertHash, token, nil
+	}
+
+	restConfig, err := clientConfig.ClientConfig()
+	if err != nil {
+		return "", "", fmt.Errorf("error loading kubeconfig: %w", err)
+	}
+	clientset, err := kubernetes.NewForConfig(restConfig)
+	if err != nil {
+		return "", "", fmt.Errorf("error creating Kubernetes client: %w", err)
+	}
+
+	if caCertHash == "" {
+		caCertHash, err = clusterCACertHash(ctx, clientset)
+		if err != nil {
+			return "", "", err
+		}
+		fmt.Fprintf(out, "Derived CA certificate hash from the kube-root-ca.crt ConfigMap: %s\n", caCertHash)
+	}
+
+	if token == "" {
+		token, err = createBootstrapToken(ctx, clientset)
+		if err != nil {
+			return "", "", err
+		}
+		fmt.Fprintf(out, "Created bootstrap token %s (expires in %s)\n",
+			strings.SplitN(token, ".", 2)[0], kubeadmconfig.BootstrapTokenTTL)
+	}
+
+	return caCertHash, token, nil
+}
+
+// clusterCACertHash reads the cluster CA from the kube-root-ca.crt ConfigMap
+// and returns its discovery hash.
+func clusterCACertHash(ctx context.Context, clientset *kubernetes.Clientset) (string, error) {
+	configMap, err := clientset.CoreV1().ConfigMaps("kube-system").Get(ctx, "kube-root-ca.crt", metav1.GetOptions{})
+	if err != nil {
+		return "", fmt.Errorf("error reading kube-root-ca.crt ConfigMap: %w", err)
+	}
+	caCert, ok := configMap.Data["ca.crt"]
+	if !ok || caCert == "" {
+		return "", errors.New("kube-root-ca.crt ConfigMap has no ca.crt entry")
+	}
+	return kubeadmconfig.CACertHash([]byte(caCert))
+}
+
+// createBootstrapToken creates the bootstrap token Secret in the cluster and
+// returns the token, the way `kubeadm token create` does.
+func createBootstrapToken(ctx context.Context, clientset *kubernetes.Clientset) (string, error) {
+	token, secret, err := kubeadmconfig.NewBootstrapToken(time.Now())
+	if err != nil {
+		return "", err
+	}
+	if _, err := clientset.CoreV1().Secrets("kube-system").Create(ctx, secret, metav1.CreateOptions{}); err != nil {
+		return "", fmt.Errorf("error creating bootstrap token Secret: %w", err)
+	}
+	return token, nil
 }

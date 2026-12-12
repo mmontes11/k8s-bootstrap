@@ -20,14 +20,11 @@ This Kubernetes installation has been verified on Ubuntu 24.04.
 
 `kboot` is the CLI this repository ships for the cluster join operations — installed by [k8s-tooling](https://github.com/mmontes11/k8s-tooling) — the `join` command has one subcommand per cluster type:
 
-- `kboot join kubeadm` — renders a kubeadm join configuration file for a node:
+- `kboot join kubeadm` — renders a kubeadm join configuration file for a node. Run it from the control-plane (or any machine with a kubeconfig pointing at the cluster): the API server endpoint, the bootstrap token (created as a Secret, valid for 24 hours) and the CA certificate hash are derived from the cluster with Go libraries — no `kubectl`, `kubeadm` or `openssl` needed. The `--api-server-endpoint`, `--token` and `--ca-cert-hash` flags override the derived values:
 
 ```bash
 kboot join kubeadm \
   --config-path ./config/kubeadm-join.compute.yaml \
-  --api-server-endpoint <api-server>:6443 \
-  --token <token> \
-  --ca-cert-hash <hash> \
   --label-key node.mmontes.io/type \
   --label-value compute
 ```
@@ -60,42 +57,27 @@ Setup the control-plane by running:
 sudo bash control-plane.sh
 ```
 
-Generate the kubeadm join configuration files from the control-plane, one per node type. First retrieve the bootstrap values:
-
-```bash
-API_SERVER_ENDPOINT=$(kubectl config view -o jsonpath='{.clusters[0].cluster.server}' | sed s/'http[s]\?:\/\/'//)
-TOKEN=$(kubeadm token create)
-CA_CERT_HASH="sha256:$(openssl x509 -pubkey -in /etc/kubernetes/pki/ca.crt | openssl ec -pubin -outform der 2>/dev/null | sha256sum | cut -d' ' -f1)"
-```
-
-Then generate the configuration for each node type:
+Generate the kubeadm join configuration files from the control-plane, one per node type:
 
 ```bash
 kboot join kubeadm \
   --config-path config/kubeadm-join.compute.yaml \
-  --api-server-endpoint $API_SERVER_ENDPOINT \
-  --token $TOKEN \
-  --ca-cert-hash $CA_CERT_HASH \
   --label-key node.mmontes.io/type \
   --label-value compute
 
 kboot join kubeadm \
   --config-path config/kubeadm-join.compute-small.yaml \
-  --api-server-endpoint $API_SERVER_ENDPOINT \
-  --token $TOKEN \
-  --ca-cert-hash $CA_CERT_HASH \
   --label-key node.mmontes.io/type \
   --label-value compute-small
 
 kboot join kubeadm \
   --config-path config/kubeadm-join.storage.yaml \
-  --api-server-endpoint $API_SERVER_ENDPOINT \
-  --token $TOKEN \
-  --ca-cert-hash $CA_CERT_HASH \
   --label-key node.mmontes.io/type \
   --label-value storage \
   --taint node.mmontes.io/storage
 ```
+
+`kboot` derives the API server endpoint, the bootstrap token and the CA certificate hash from the cluster.
 
 Copy the kubeadm configuration files `config/kubeadm-join.<node-type>.yaml` to each node and run this command to join the cluster:
 ```bash
