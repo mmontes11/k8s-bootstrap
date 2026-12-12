@@ -48,6 +48,8 @@ kboot join talos \
   --kubelet-extra-args "--node-labels=node.mmontes.io/type=<type> --register-with-taints=node.mmontes.io/type=<type>:NoSchedule"
 ```
 
+Both `join` subcommands write timestamped progress logs to stdout; `--log-level` selects their verbosity (`debug`, `info`, `warn` or `error`, default `info`). Fatal errors keep the `Error: <message>` + exit-1 contract on stderr.
+
 ## Node preparation
 
 Execute the provided script on all nodes (both control plane and worker nodes) prior to starting the installation process:
