@@ -61,7 +61,7 @@ RUN_FLAGS ?= \
 	--taint=node.mmontes.io/storage
 .PHONY: run
 run: lint ## Run a command from your host.
-	$(GO) run ./cmd/kboot join kube $(RUN_FLAGS)
+	$(GO) run ./cmd/kboot join kubeadm $(RUN_FLAGS)
 
 ##@ Build
 
