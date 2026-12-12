@@ -133,6 +133,34 @@ var _ = Describe("join kubeadm", func() {
 		Expect(joinConfig).To(ContainSubstring("apiServerEndpoint: \"" + controlPlane + ":6443\""))
 	})
 
+	It("generates the configuration without copying it to the target node in dry-run mode", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "kubeadm-join.dry-run.yaml")
+		result := runKubeadmTool([]string{
+			"--config-path", configPath,
+			"--api-server-endpoint", "10.0.0.20:6443",
+			"--token", "abcdef.0123456789abcdef",
+			"--ca-cert-hash", "sha256:deadbeef",
+			"--target-node", env.targetNodeIP,
+			"--target-path", "/root/config/kubeadm-join.dry-run.yaml",
+			"--dry-run",
+		})
+		Expect(result.exitCode).To(Equal(0), "stderr: %s", result.stderr)
+
+		By("generating the configuration file as usual")
+		joinConfig := readJoinConfig(configPath)
+		Expect(joinConfig).To(ContainSubstring("kind: JoinConfiguration"))
+		Expect(joinConfig).To(ContainSubstring("apiServerEndpoint: \"10.0.0.20:6443\""))
+
+		By("logging the dry-run mode and the skipped copy")
+		Expect(result.stdout).To(ContainSubstring(
+			"Dry-run mode: skipping the copy of the join configuration to the target node"))
+		Expect(result.stdout).To(ContainSubstring("target-node=" + env.targetNodeIP))
+		Expect(result.stdout).NotTo(ContainSubstring("Copying join configuration to remote node"))
+
+		By("leaving the target node without the configuration")
+		remoteMissing("/root/config/kubeadm-join.dry-run.yaml")
+	})
+
 	It("fails to copy the join configuration when the target node is unreachable", func() {
 		configPath := filepath.Join(GinkgoT().TempDir(), "kubeadm-join.unreachable.yaml")
 		result := runKubeadmTool([]string{

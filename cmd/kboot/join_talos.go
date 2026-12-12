@@ -83,6 +83,7 @@ func runJoinTalos(cmd *cobra.Command) {
 		log.Fatalf("--target-node is required.")
 	}
 	kubeletExtraArgs, _ := cmd.Flags().GetString("kubelet-extra-args")
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
 
 	// The command runs from a machine already pointed at the Talos
 	// control-plane: the kubectl context and the talosctl endpoint must both
@@ -140,7 +141,12 @@ func runJoinTalos(cmd *cobra.Command) {
 	}
 	writeFile(filepath.Join(configDir, "20-talos.conf"), kubeletServiceDropIn)
 
-	copyToNode(logger, configDir, targetNode)
+	if dryRun {
+		logger.Info("Dry-run mode: skipping the copy of the config files to the target node",
+			"target-node", targetNode)
+	} else {
+		copyToNode(logger, configDir, targetNode)
+	}
 
 	logger.Info("Patching kubeconfig-in-cluster ConfigMap", "endpoint", controlPlane+":6443")
 	if patchConfigMap(logger, ctx, controlPlane) {
