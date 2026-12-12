@@ -57,6 +57,8 @@ func newJoinKubeadmCmd() *cobra.Command {
 				return errors.New("--target-path requires --target-node")
 			}
 
+			dryRun, _ := cmd.Flags().GetBool("dry-run")
+
 			logger, err := cmdLogger(cmd)
 			if err != nil {
 				return err
@@ -123,7 +125,10 @@ func newJoinKubeadmCmd() *cobra.Command {
 			}
 
 			if targetNode != "" {
-				if err := copyConfigToNode(logger, joinConfig, configPath, targetNode, targetPath); err != nil {
+				if dryRun {
+					logger.Info("Dry-run mode: skipping the copy of the join configuration to the target node",
+						"target-node", targetNode, "target-path", targetPath)
+				} else if err := copyConfigToNode(logger, joinConfig, configPath, targetNode, targetPath); err != nil {
 					return err
 				}
 			}

@@ -117,6 +117,51 @@ var _ = Describe("join talos", func() {
 		}
 	})
 
+	It("generates the configuration files without copying them to the target node in dry-run mode", func() {
+		By("removing the kubelet files a previous run copied, to observe the dry-run skip")
+		out, err := exec.Command("docker", "exec", env.sshdContainer, "rm", "-f",
+			"/etc/kubernetes/bootstrap-kubelet.conf",
+			"/etc/kubernetes/kubelet.conf",
+			"/etc/kubernetes/pki/ca.crt",
+			"/var/lib/kubelet/config.yaml",
+			"/usr/lib/systemd/system/kubelet.service.d/20-talos.conf").CombinedOutput()
+		Expect(err).NotTo(HaveOccurred(), "removing the kubelet files: %s", strings.TrimSpace(string(out)))
+
+		result := runTool(append(joinArgs(), "--dry-run"))
+		Expect(result.exitCode).To(Equal(0), "stderr: %s", result.stderr)
+
+		By("generating the configuration files in the temporary directory")
+		configDir := ""
+		for _, line := range splitLines(result.stdout) {
+			if idx := strings.Index(line, `msg="Using temporary directory" path=`); idx >= 0 {
+				configDir = strings.TrimSpace(line[idx+len(`msg="Using temporary directory" path=`):])
+			}
+		}
+		Expect(configDir).NotTo(BeEmpty(), "stdout: %s", result.stdout)
+		for _, name := range []string{
+			"kubelet.conf", "bootstrap-kubelet.conf", "ca.crt", "config.yaml", "20-talos.conf",
+		} {
+			Expect(filepath.Join(configDir, name)).To(BeAnExistingFile())
+		}
+
+		By("logging the dry-run mode and the skipped copy")
+		Expect(result.stdout).To(ContainSubstring(
+			"Dry-run mode: skipping the copy of the config files to the target node"))
+		Expect(result.stdout).To(ContainSubstring("target-node=" + env.targetNodeIP))
+		Expect(result.stdout).NotTo(ContainSubstring("Copying config files to remote node"))
+
+		By("leaving the target node without the kubelet files")
+		for _, path := range []string{
+			"/etc/kubernetes/kubelet.conf",
+			"/etc/kubernetes/bootstrap-kubelet.conf",
+			"/etc/kubernetes/pki/ca.crt",
+			"/var/lib/kubelet/config.yaml",
+			"/usr/lib/systemd/system/kubelet.service.d/20-talos.conf",
+		} {
+			remoteMissing(path)
+		}
+	})
+
 	Context("preflight failures", func() {
 		It("requires --control-plane", func() {
 			result := runTool([]string{"--target-node", env.targetNodeIP})
@@ -249,6 +294,13 @@ func remoteStat(path string) string {
 	out, err := exec.Command("docker", "exec", env.sshdContainer, "stat", "-c", "%a", path).CombinedOutput()
 	Expect(err).NotTo(HaveOccurred(), "stat-ing %s on the target node: %s", path, strings.TrimSpace(string(out)))
 	return strings.TrimSpace(string(out))
+}
+
+// remoteMissing asserts the path does not exist on the target node: the
+// dry-run specs assert the copy was skipped.
+func remoteMissing(path string) {
+	out, err := exec.Command("docker", "exec", env.sshdContainer, "stat", path).CombinedOutput()
+	Expect(err).To(HaveOccurred(), "%s exists on the target node: %s", path, strings.TrimSpace(string(out)))
 }
 
 // getTargetConfigMap reads the patched ConfigMap from the cluster.
