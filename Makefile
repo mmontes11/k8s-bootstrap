@@ -52,7 +52,7 @@ CLI_REFERENCE_DIR ?= docs/cli-reference
 
 .PHONY: docs-cli
 docs-cli: ## Generate the CLI reference under docs/cli-reference.
-	$(GO) run ./cmd/kboot docs --output-dir=$(CLI_REFERENCE_DIR)
+	$(GO) run ./hack/gen_cli_reference --output-dir=$(CLI_REFERENCE_DIR)
 
 ##@ Release
 
