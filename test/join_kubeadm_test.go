@@ -229,7 +229,7 @@ var _ = Describe("join kubeadm", func() {
 			"--ca-cert-hash", "sha256:deadbeef",
 		})
 		Expect(result.exitCode).To(Equal(1))
-		Expect(result.stderr).To(ContainSubstring("--token must be a bootstrap token"))
+		Expect(result.stderr).To(ContainSubstring("is not a valid bootstrap token"))
 	})
 
 	It("logs timestamped progress to stdout and honors --log-level", func() {
