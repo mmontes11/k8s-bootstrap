@@ -147,7 +147,7 @@ Both `join` subcommands write timestamped progress logs to stdout; `--log-level`
 kboot join talos --control-plane <host> --target-node <host> --dry-run
 ```
 
-The full CLI reference — every command, subcommand and flag — is generated from the command tree with `make docs-cli`: [docs/cli-reference/kboot.md](docs/cli-reference/kboot.md).
+The full CLI reference — every command, subcommand and flag: [docs/cli-reference/kboot.md](docs/cli-reference/kboot.md).
 
 ## Runbooks
 
