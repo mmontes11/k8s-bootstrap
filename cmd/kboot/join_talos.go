@@ -52,37 +52,46 @@ import (
 // object in; the ConfigMap patch keeps it in sync the same way.
 const lastAppliedAnnotation = "kubectl.kubernetes.io/last-applied-configuration"
 
+// joinTalosFlags holds the values of the join talos flags: they are bound once,
+// when the command is built, and read through the references the run function
+// receives.
+type joinTalosFlags struct {
+	controlPlane     string
+	targetNode       string
+	kubeletExtraArgs string
+}
+
 // newJoinTalosCmd builds the join talos command.
 func newJoinTalosCmd() *cobra.Command {
+	var flags joinTalosFlags
 	cmd := &cobra.Command{
 		Use:   "talos",
 		Short: "Generate the kubelet configuration files for a node joining a Talos control-plane",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runJoinTalos(cmd)
+			return runJoinTalos(cmd, &flags)
 		},
 	}
-	cmd.Flags().String("control-plane", "", "Talos control-plane address (required)")
-	cmd.Flags().String("target-node", "", "Address of the node to configure (required)")
-	cmd.Flags().String("kubelet-extra-args", "", "Extra arguments appended to the kubelet invocation")
+	cmd.Flags().StringVar(&flags.controlPlane, "control-plane", "", "Talos control-plane address (required)")
+	cmd.Flags().StringVar(&flags.targetNode, "target-node", "", "Address of the node to configure (required)")
+	cmd.Flags().StringVar(&flags.kubeletExtraArgs, "kubelet-extra-args", "", "Extra arguments appended to the kubelet invocation")
 	return cmd
 }
 
-func runJoinTalos(cmd *cobra.Command) error {
+func runJoinTalos(cmd *cobra.Command, flags *joinTalosFlags) error {
 	logger, err := cmdLogger(cmd)
 	if err != nil {
 		return err
 	}
 
-	controlPlane, _ := cmd.Flags().GetString("control-plane")
+	controlPlane := flags.controlPlane
 	if controlPlane == "" {
 		return errors.New("--control-plane is required")
 	}
-	targetNode, _ := cmd.Flags().GetString("target-node")
+	targetNode := flags.targetNode
 	if targetNode == "" {
 		return errors.New("--target-node is required")
 	}
-	kubeletExtraArgs, _ := cmd.Flags().GetString("kubelet-extra-args")
-	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	kubeletExtraArgs := flags.kubeletExtraArgs
 
 	// The command runs from a machine already pointed at the Talos
 	// control-plane: the kubectl context and the talosctl endpoint must both
@@ -273,8 +282,13 @@ func writeFile(path, content string) error {
 	return nil
 }
 
-// kubeletConfig reads the cluster domain and DNS servers from the Talos
-// control-plane kubeletconfig.
+// kubeletConfig reads the cluster domain and the DNS servers the control-plane
+// runs kubelet with, from its KubeletConfig resource: Talos keeps the
+// configuration of every component as Kubernetes-like resources exposed over
+// COSI, the Common Operating System Interface — the resource API the Talos
+// machinery client offers as talosClient.COSI — and KubeletConfig is the one
+// Talos renders the control-plane kubelet from, so the joining node ends up
+// with the same cluster domain and DNS.
 func kubeletConfig(ctx context.Context, talosClient *talosclient.Client) (string, []string, error) {
 	metadata := resource.NewMetadata(talosk8s.NamespaceName, talosk8s.KubeletConfigType,
 		talosk8s.KubeletID, resource.VersionUndefined)
@@ -315,6 +329,7 @@ func copyToNode(logger *slog.Logger, configDir, targetNode string) error {
 		// brings the node to the generated state either way.
 		remote, err := client.Read(file.remote)
 		if err == nil && bytes.Equal(local, remote) {
+			logger.Debug("Config file already up to date, not copying it again", "file", file.remote)
 			continue
 		}
 		if err := client.Upload(filepath.Join(configDir, file.local), file.remote); err != nil {

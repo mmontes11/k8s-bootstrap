@@ -24,16 +24,12 @@ func parseLogLevel(value string) (slog.Level, error) {
 	}
 }
 
-// cmdLogger builds the logger of a command from its --log-level flag:
+// cmdLogger builds the logger of a command from the --log-level flag value:
 // timestamped, leveled messages on the command stdout, dropped below the
 // flag level. Errors do not go through it: the commands return them to Cobra,
 // which prints "Error: <message>" on stderr and exits 1.
 func cmdLogger(cmd *cobra.Command) (*slog.Logger, error) {
-	levelFlag, err := cmd.Flags().GetString("log-level")
-	if err != nil {
-		return nil, err
-	}
-	level, err := parseLogLevel(levelFlag)
+	level, err := parseLogLevel(logLevel)
 	if err != nil {
 		return nil, err
 	}

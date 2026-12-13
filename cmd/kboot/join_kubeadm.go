@@ -19,6 +19,21 @@ import (
 	"github.com/mmontes11/k8s-bootstrap/pkg/remotecopy"
 )
 
+// joinKubeadmFlags holds the values of the join kubeadm flags: they are bound
+// once, when the command is built, and read through the references the run
+// function receives.
+type joinKubeadmFlags struct {
+	configPath        string
+	apiServerEndpoint string
+	token             string
+	caCertHash        string
+	labelKey          string
+	labelValue        string
+	taint             string
+	targetNode        string
+	targetPath        string
+}
+
 // newJoinKubeadmCmd builds the join kubeadm command: it generates the kubeadm
 // join configuration an Ubuntu node needs to join a kubeadm cluster.
 //
@@ -38,45 +53,46 @@ import (
 // is derived it is generated locally instead of creating the bootstrap token
 // Secret in the cluster.
 func newJoinKubeadmCmd() *cobra.Command {
+	var flags joinKubeadmFlags
 	cmd := &cobra.Command{
 		Use:   "kubeadm",
 		Short: "Generate the kubeadm join configuration for a node",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runJoinKubeadm(cmd)
+			return runJoinKubeadm(cmd, &flags)
 		},
 	}
-	cmd.Flags().String("config-path", "",
+	cmd.Flags().StringVar(&flags.configPath, "config-path", "",
 		"Path where the join configuration will be written. For example: config/kubeadm-join.yaml."+
 			"If not provided, stdout is used.")
-	cmd.Flags().String("api-server-endpoint", "",
+	cmd.Flags().StringVar(&flags.apiServerEndpoint, "api-server-endpoint", "",
 		"API server endpoint used to bootstrap the Node. For example: 10.0.0.20:6443."+
 			"Derived from the current kubeconfig context when not provided.")
-	cmd.Flags().String("token", "",
+	cmd.Flags().StringVar(&flags.token, "token", "",
 		"Token used to bootstrap the Node. A bootstrap token is created in the cluster when not provided, "+
 			"generated locally without creating the Secret in --dry-run mode.")
-	cmd.Flags().String("ca-cert-hash", "",
+	cmd.Flags().StringVar(&flags.caCertHash, "ca-cert-hash", "",
 		"CA certificate hash used to bootstrap the Node. Derived from the cluster CA when not provided.")
-	cmd.Flags().String("label-key", "", "Label key to be added to the Node.")
-	cmd.Flags().String("label-value", "", "Label value to be added to the Node.")
-	cmd.Flags().String("taint", "", "Taint to be added to the Node.")
-	cmd.Flags().String("target-node", "",
+	cmd.Flags().StringVar(&flags.labelKey, "label-key", "", "Label key to be added to the Node.")
+	cmd.Flags().StringVar(&flags.labelValue, "label-value", "", "Label value to be added to the Node.")
+	cmd.Flags().StringVar(&flags.taint, "taint", "", "Taint to be added to the Node.")
+	cmd.Flags().StringVar(&flags.targetNode, "target-node", "",
 		"Address of the node to copy the join configuration to. The configuration is copied over SSH/SFTP; "+
 			"--target-path is required.")
-	cmd.Flags().String("target-path", "",
+	cmd.Flags().StringVar(&flags.targetPath, "target-path", "",
 		"Path the join configuration is copied to on the target node. Requires --target-node.")
 	return cmd
 }
 
-func runJoinKubeadm(cmd *cobra.Command) error {
-	configPath, _ := cmd.Flags().GetString("config-path")
-	apiServerEndpoint, _ := cmd.Flags().GetString("api-server-endpoint")
-	token, _ := cmd.Flags().GetString("token")
-	caCertHash, _ := cmd.Flags().GetString("ca-cert-hash")
-	labelKey, _ := cmd.Flags().GetString("label-key")
-	labelValue, _ := cmd.Flags().GetString("label-value")
-	taint, _ := cmd.Flags().GetString("taint")
-	targetNode, _ := cmd.Flags().GetString("target-node")
-	targetPath, _ := cmd.Flags().GetString("target-path")
+func runJoinKubeadm(cmd *cobra.Command, flags *joinKubeadmFlags) error {
+	configPath := flags.configPath
+	apiServerEndpoint := flags.apiServerEndpoint
+	token := flags.token
+	caCertHash := flags.caCertHash
+	labelKey := flags.labelKey
+	labelValue := flags.labelValue
+	taint := flags.taint
+	targetNode := flags.targetNode
+	targetPath := flags.targetPath
 
 	if targetNode != "" && targetPath == "" {
 		return errors.New("--target-path is required when --target-node is provided")
@@ -87,8 +103,6 @@ func runJoinKubeadm(cmd *cobra.Command) error {
 	if err := kubeadmconfig.ValidateToken(token); err != nil {
 		return err
 	}
-
-	dryRun, _ := cmd.Flags().GetBool("dry-run")
 
 	logger, err := cmdLogger(cmd)
 	if err != nil {
