@@ -16,44 +16,6 @@ The workload cluster is bootstrapped by [Flux](https://fluxcd.io/) using the [k8
 
 This Kubernetes installation has been verified on Ubuntu 24.04.
 
-## kboot
-
-`kboot` is the CLI this repository ships for the cluster join operations — installed by [k8s-tooling](https://github.com/mmontes11/k8s-tooling) — the `join` command has one subcommand per cluster type:
-
-- `kboot join kubeadm` — renders a kubeadm join configuration file for a node. Run it from the control-plane (or any machine with a kubeconfig pointing at the cluster): the API server endpoint, the bootstrap token (created as a Secret, valid for 24 hours) and the CA certificate hash are derived from the cluster with Go libraries — no `kubectl`, `kubeadm` or `openssl` needed. The `--api-server-endpoint`, `--token` and `--ca-cert-hash` flags override the derived values:
-
-```bash
-kboot join kubeadm \
-  --config-path ./config/kubeadm-join.compute.yaml \
-  --label-key node.mmontes.io/type \
-  --label-value compute
-```
-
-Providing `--target-node <host>` and `--target-path <path>` also copies the generated configuration to the node over SSH/SFTP — the same SSH rules as `kboot join talos`: root access, the host key in `known_hosts`, the SSH agent or the default identity files — so the configuration does not have to be copied by hand. `--config-path` can be omitted — the generated configuration is copied to the node directly — but include it to also keep a local copy:
-
-```bash
-kboot join kubeadm \
-  --label-key node.mmontes.io/type \
-  --label-value compute \
-  --target-node 10.0.0.21 \
-  --target-path /home/mmontes/kubeadm-join.compute.yaml
-```
-
-- `kboot join talos` — generates the kubelet configuration files for an Ubuntu node joining a Talos control-plane, copies them to the target node and patches the kubeconfig-in-cluster ConfigMap. It is idempotent: pointing it at an already-configured node has no side effects:
-
-```bash
-kboot join talos \
-  --control-plane <host> \
-  --target-node <host> \
-  --kubelet-extra-args "--node-labels=node.mmontes.io/type=<type> --register-with-taints=node.mmontes.io/type=<type>:NoSchedule"
-```
-
-Both `join` subcommands write timestamped progress logs to stdout; `--log-level` selects their verbosity (`debug`, `info`, `warn` or `error`, default `info`). Both fail by returning the error to Cobra, which prints `Error: <message>` on stderr and exits 1. The global `--dry-run` flag generates the configuration files as usual but performs no side effects: the copy to the target node is skipped, `join kubeadm` mocks the bootstrap token locally instead of creating its Secret, and `join talos` skips the kubeconfig-in-cluster ConfigMap patch — each skip is logged:
-
-```bash
-kboot join talos --control-plane <host> --target-node <host> --dry-run
-```
-
 ## Node preparation
 
 Execute the provided script on all nodes (both control plane and worker nodes) prior to starting the installation process:
@@ -145,6 +107,44 @@ UPGRADE="1" \
 KUBERNETES_VERSION="v1.37" \
 KUBERNETES_PKG="1.37.1-1.1" \
 bash scripts/kubernetes.sh
+```
+
+## kboot
+
+`kboot` is the CLI this repository ships for the cluster join operations — installed by [k8s-tooling](https://github.com/mmontes11/k8s-tooling) — the `join` command has one subcommand per cluster type:
+
+- `kboot join kubeadm` — renders a kubeadm join configuration file for a node. Run it from the control-plane (or any machine with a kubeconfig pointing at the cluster): the API server endpoint, the bootstrap token (created as a Secret, valid for 24 hours) and the CA certificate hash are derived from the cluster with Go libraries — no `kubectl`, `kubeadm` or `openssl` needed. The `--api-server-endpoint`, `--token` and `--ca-cert-hash` flags override the derived values:
+
+```bash
+kboot join kubeadm \
+  --config-path ./config/kubeadm-join.compute.yaml \
+  --label-key node.mmontes.io/type \
+  --label-value compute
+```
+
+Providing `--target-node <host>` and `--target-path <path>` also copies the generated configuration to the node over SSH/SFTP — the same SSH rules as `kboot join talos`: root access, the host key in `known_hosts`, the SSH agent or the default identity files — so the configuration does not have to be copied by hand. `--config-path` can be omitted — the generated configuration is copied to the node directly — but include it to also keep a local copy:
+
+```bash
+kboot join kubeadm \
+  --label-key node.mmontes.io/type \
+  --label-value compute \
+  --target-node 10.0.0.21 \
+  --target-path /home/mmontes/kubeadm-join.compute.yaml
+```
+
+- `kboot join talos` — generates the kubelet configuration files for an Ubuntu node joining a Talos control-plane, copies them to the target node and patches the kubeconfig-in-cluster ConfigMap. It is idempotent: pointing it at an already-configured node has no side effects:
+
+```bash
+kboot join talos \
+  --control-plane <host> \
+  --target-node <host> \
+  --kubelet-extra-args "--node-labels=node.mmontes.io/type=<type> --register-with-taints=node.mmontes.io/type=<type>:NoSchedule"
+```
+
+Both `join` subcommands write timestamped progress logs to stdout; `--log-level` selects their verbosity (`debug`, `info`, `warn` or `error`, default `info`). Both fail by returning the error to Cobra, which prints `Error: <message>` on stderr and exits 1. The global `--dry-run` flag generates the configuration files as usual but performs no side effects: the copy to the target node is skipped, `join kubeadm` mocks the bootstrap token locally instead of creating its Secret, and `join talos` skips the kubeconfig-in-cluster ConfigMap patch — each skip is logged:
+
+```bash
+kboot join talos --control-plane <host> --target-node <host> --dry-run
 ```
 
 ## Runbooks
