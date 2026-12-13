@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sync"
@@ -31,8 +30,6 @@ const (
 	// configuration is validated against: kind provisions its control plane
 	// with kubeadm, the tool under test.
 	kubeadmClusterName = "kboot-kubeadm-test"
-	// kindNodeImage pins the Kubernetes version of that cluster.
-	kindNodeImage = "kindest/node:v1.37.0"
 	// bootstrapNodeName is the node identity of the bootstrap CSR the spec
 	// creates with the derived token, the handshake a joining kubelet runs.
 	bootstrapNodeName = "kboot-e2e-node"
@@ -91,20 +88,16 @@ var _ = Describe("join kubeadm against a kubeadm cluster", func() {
 })
 
 // provisionKindCluster creates the kind cluster the acceptance spec runs
-// against and returns the path of its admin kubeconfig.
+// against with the development make target, and returns the path of its admin
+// kubeconfig.
 func provisionKindCluster() (string, error) {
-	if err := requireKind(); err != nil {
+	if err := runMake("cluster-kubeadm",
+		"KIND_CLUSTER_NAME="+kubeadmClusterName,
+		"DEV_DIR="+env.workDir,
+	); err != nil {
 		return "", err
 	}
 	kubeconfig := filepath.Join(env.workDir, "kind-kubeconfig")
-	cmd := exec.Command("kind", "create", "cluster",
-		"--name", kubeadmClusterName,
-		"--image", kindNodeImage,
-		"--kubeconfig", kubeconfig,
-	)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return "", errWithOutput(err, out)
-	}
 	if err := waitForClusterCA(kubeconfig); err != nil {
 		return "", err
 	}
@@ -133,15 +126,6 @@ func waitForClusterCA(kubeconfig string) error {
 		time.Sleep(2 * time.Second)
 	}
 	return errors.New("the kube-root-ca.crt ConfigMap never appeared in the kind cluster")
-}
-
-// requireKind fails early with an actionable message when kind is missing
-// from the machine running the suite.
-func requireKind() error {
-	if out, err := exec.Command("kind", "version").CombinedOutput(); err != nil {
-		return errWithOutput(err, out)
-	}
-	return nil
 }
 
 // kindClientset builds the admin client of the kind cluster from its kubeconfig.
