@@ -48,11 +48,9 @@ lint: golangci-lint ## Lint.
 
 ##@ Documentation
 
-CLI_REFERENCE_DIR ?= docs/cli-reference
-
 .PHONY: docs-cli
 docs-cli: ## Generate the CLI reference under docs/cli-reference.
-	$(GO) run ./hack/gen_cli_reference --output-dir=$(CLI_REFERENCE_DIR)
+	$(GO) run ./cmd/docs
 
 ##@ Release
 
