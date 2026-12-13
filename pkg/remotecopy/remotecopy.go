@@ -22,9 +22,9 @@ import (
 	"golang.org/x/crypto/ssh/knownhosts"
 )
 
-// dialTimeout bounds the TCP connection and the SSH handshake to the target
-// node: a node that does not answer fails fast instead of hanging the command
-// through the OS TCP retries.
+// dialTimeout bounds the TCP connection to the target node: a node that does
+// not answer fails fast instead of hanging the command through the OS TCP
+// retries.
 const dialTimeout = 10 * time.Second
 
 // Client is a connection to a remote node, used to upload files over SFTP.
@@ -131,10 +131,6 @@ func dialSSH(targetNode string) (*ssh.Client, error) {
 		return nil, err
 	}
 
-	// The handshake gets the same budget as the connection; the deadline is
-	// cleared afterwards so the SFTP session the connection carries runs
-	// unbounded. NewClientConn closes conn itself when the handshake fails.
-	_ = conn.SetDeadline(time.Now().Add(dialTimeout))
 	sshConn, chans, reqs, err := ssh.NewClientConn(conn, address, &ssh.ClientConfig{
 		User:            "root",
 		HostKeyCallback: knownHosts,
@@ -150,7 +146,6 @@ func dialSSH(targetNode string) (*ssh.Client, error) {
 		},
 		Auth: authMethods,
 	})
-	_ = conn.SetDeadline(time.Time{})
 	if err != nil {
 		return nil, err
 	}
