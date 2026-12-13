@@ -91,9 +91,6 @@ jobs:
     needs: detect-noop
     if: ${{ needs.detect-noop.outputs.noop != 'true' }}
     timeout-minutes: 30
-    env:
-      TALOS_VERSION: "v1.14.7"
-      KIND_VERSION: "v0.33.0"
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -104,17 +101,7 @@ jobs:
           go-version-file: "go.mod"
           cache: true
 
-      - name: Install talosctl
-        run: |
-          curl -fsSL "https://github.com/siderolabs/talos/releases/download/${TALOS_VERSION}/talosctl-linux-amd64" \
-            -o /tmp/talosctl
-          sudo install -m 0755 /tmp/talosctl /usr/local/bin/talosctl
-
-      - name: Install kind
-        run: |
-          curl -fsSL "https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64" \
-            -o /tmp/kind
-          sudo install -m 0755 /tmp/kind /usr/local/bin/kind
-
+      # The suite provisions the clusters and the node it tests with the
+      # make/dev.mk targets, which install talosctl and kind under bin/.
       - name: Test
         run: make test
