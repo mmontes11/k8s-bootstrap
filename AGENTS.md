@@ -13,7 +13,8 @@ The join commands **never execute the join remotely**: preparing the node is the
 
 ## Repository structure
 
-- `cmd/kboot` — the CLI; `cmd/docs` — the CLI reference generator.
+- `main.go` — the `kboot` binary entry point.
+- `cmd/kboot/` — the CLI command tree, exposing `NewRootCmd`; `hack/gen_cli_reference/` — the CLI reference generator, which imports it.
 - `pkg/` — the join logic: `remotecopy` (SSH/SFTP), `kubeadmconfig`, `talosconfig`.
 - `config/` — example and homelab configuration files.
 - `test/` — the e2e suite (Ginkgo): provisions real clusters in Docker and runs `kboot` against them.

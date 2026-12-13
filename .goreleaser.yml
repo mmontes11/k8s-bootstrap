@@ -3,7 +3,7 @@ changelog:
   use: github-native
 builds:
   - id: kboot
-    main: ./cmd/kboot
+    main: .
     env:
       - CGO_ENABLED=0
     goos:

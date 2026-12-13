@@ -185,7 +185,7 @@ func buildBinary(env *testEnv) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command("go", "build", "-o", env.binPath, "./cmd/kboot")
+	cmd := exec.Command("go", "build", "-o", env.binPath, ".")
 	cmd.Dir = root
 	out, err := cmd.CombinedOutput()
 	if err != nil {

@@ -29,7 +29,7 @@ lint: golangci-lint ## Lint.
 
 .PHONY: docs-cli
 docs-cli: ## Generate the CLI reference under docs/cli-reference.
-	$(GO) run ./cmd/docs
+	$(GO) run ./hack/gen_cli_reference
 
 ##@ Release
 
@@ -41,4 +41,4 @@ release: goreleaser ## Test release locally.
 
 .PHONY: build
 build: ## Build the kboot binary.
-	$(GO) build -o bin/kboot ./cmd/kboot
+	$(GO) build -o bin/kboot .

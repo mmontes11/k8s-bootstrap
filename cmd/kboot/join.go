@@ -1,4 +1,4 @@
-package cmd
+package kboot
 
 import (
 	"github.com/spf13/cobra"

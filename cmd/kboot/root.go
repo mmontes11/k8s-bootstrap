@@ -1,6 +1,6 @@
-// Package cmd builds the kboot command tree: the commands of the Kubernetes
+// Package kboot builds the kboot command tree: the commands of the Kubernetes
 // bootstrap toolkit and the flags they bind.
-package cmd
+package kboot
 
 import (
 	"github.com/spf13/cobra"
