@@ -76,15 +76,15 @@ After `make run-talos` / `make run-kubeadm` the node lists show the control plan
 
 ```bash
 DEV_DIR=/tmp/kboot-e2e
-make cluster-talos TALOS_CLUSTER_NAME=talos-config-test DEV_DIR=$DEV_DIR
-make node-ubuntu NODE_CONTAINER_NAME=talos-config-test-sshd NODE_NETWORK_NAME=talos-config-test-ssh DEV_DIR=$DEV_DIR
+make cluster-talos TALOS_CLUSTER_NAME=kboot-test DEV_DIR=$DEV_DIR
+make node-ubuntu NODE_CONTAINER_NAME=kboot-test-sshd NODE_NETWORK_NAME=kboot-test-ssh DEV_DIR=$DEV_DIR
 make cluster-kubeadm KIND_CLUSTER_NAME=kboot-kubeadm-test DEV_DIR=$DEV_DIR
 ```
 
 The suite then runs the `kboot` binary against that environment. `TEST_RETAIN=true make test` keeps the environment afterwards; tear it down with:
 
 ```bash
-make cluster-clean TALOS_CLUSTER_NAME=talos-config-test KIND_CLUSTER_NAME=kboot-kubeadm-test NODE_CONTAINER_NAME=talos-config-test-sshd NODE_NETWORK_NAME=talos-config-test-ssh
+make cluster-clean TALOS_CLUSTER_NAME=kboot-test KIND_CLUSTER_NAME=kboot-kubeadm-test NODE_CONTAINER_NAME=kboot-test-sshd NODE_NETWORK_NAME=kboot-test-ssh
 ```
 
 ## Targeting another cluster (homelab)
