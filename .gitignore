@@ -7,6 +7,9 @@ pids
 *.pid
 *.seed
 
+# Development environment state (make/dev.mk targets)
+.dev/
+
 # Binaries for programs and plugins
 *.exe
 *.exe~
