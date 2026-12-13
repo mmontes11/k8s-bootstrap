@@ -32,6 +32,9 @@ type toolResult struct {
 
 var _ = Describe("join talos", func() {
 	It("copies the kubelet files to the target node and patches the ConfigMap", func() {
+		By("starting from a node that has not been configured yet")
+		removeRemoteKubeletFiles()
+
 		result := runTool(joinArgs())
 		Expect(result.exitCode).To(Equal(0), "stderr: %s", result.stderr)
 
@@ -107,7 +110,8 @@ var _ = Describe("join talos", func() {
 
 		second := runTool(joinArgs())
 		Expect(second.exitCode).To(Equal(0), "stderr: %s", second.stderr)
-		Expect(second.stdout).To(ContainSubstring("already up to date"))
+		Expect(second.stdout).To(ContainSubstring("Config files already up to date"))
+		Expect(second.stdout).To(ContainSubstring("configmap/kubeconfig-in-cluster already up to date"))
 
 		rerun := getTargetConfigMap()
 		Expect(rerun.ResourceVersion).To(Equal(configMap.ResourceVersion))
@@ -119,13 +123,7 @@ var _ = Describe("join talos", func() {
 
 	It("generates the configuration files without copying them to the target node in dry-run mode", func() {
 		By("removing the kubelet files a previous run copied, to observe the dry-run skip")
-		out, err := exec.Command("docker", "exec", env.sshdContainer, "rm", "-f",
-			"/etc/kubernetes/bootstrap-kubelet.conf",
-			"/etc/kubernetes/kubelet.conf",
-			"/etc/kubernetes/pki/ca.crt",
-			"/var/lib/kubelet/config.yaml",
-			"/usr/lib/systemd/system/kubelet.service.d/20-talos.conf").CombinedOutput()
-		Expect(err).NotTo(HaveOccurred(), "removing the kubelet files: %s", strings.TrimSpace(string(out)))
+		removeRemoteKubeletFiles()
 
 		configMapBefore := getTargetConfigMap()
 		result := runTool(append(joinArgs(), "--dry-run"))
@@ -247,6 +245,19 @@ func freshHome(env *testEnv, withKnownHosts bool) string {
 		Expect(os.WriteFile(filepath.Join(home, ".ssh", "known_hosts"), knownHosts, 0o644)).To(Succeed())
 	}
 	return home
+}
+
+// removeRemoteKubeletFiles deletes the kubelet files a previous run copied to
+// the target node, so a spec starts from a node that has not been configured
+// yet.
+func removeRemoteKubeletFiles() {
+	out, err := exec.Command("docker", "exec", env.sshdContainer, "rm", "-f",
+		"/etc/kubernetes/bootstrap-kubelet.conf",
+		"/etc/kubernetes/kubelet.conf",
+		"/etc/kubernetes/pki/ca.crt",
+		"/var/lib/kubelet/config.yaml",
+		"/usr/lib/systemd/system/kubelet.service.d/20-talos.conf").CombinedOutput()
+	Expect(err).NotTo(HaveOccurred(), "removing the kubelet files: %s", strings.TrimSpace(string(out)))
 }
 
 // joinArgs are the flags the happy-path run uses.

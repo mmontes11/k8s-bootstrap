@@ -82,7 +82,7 @@ kboot join talos \
   --kubelet-extra-args "--node-labels=node.mmontes.io/type=<type> --register-with-taints=node.mmontes.io/type=<type>:NoSchedule"
 ```
 
-The command is idempotent: running it again against an already-configured node copies the files unchanged and skips the ConfigMap patch.
+The command is idempotent: running it again against an already-configured node changes nothing.
 
 Run this command __in the target node__ to join the cluster:
 
