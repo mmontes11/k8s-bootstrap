@@ -187,7 +187,7 @@ func generateKubeletFiles(ctx context.Context, talosClient *talosclient.Client, 
 		return err
 	}
 
-	kubeletConfiguration, err := talosconfig.NewKubeletConfiguration(clusterDomain, clusterDNS)
+	kubeletConfiguration, err := talosconfig.NewKubeletConfig(clusterDomain, clusterDNS)
 	if err != nil {
 		return err
 	}
@@ -195,7 +195,7 @@ func generateKubeletFiles(ctx context.Context, talosClient *talosclient.Client, 
 		return err
 	}
 
-	kubeletServiceDropIn, err := talosconfig.NewKubeletServiceDropIn(kubeletExtraArgs)
+	kubeletServiceDropIn, err := talosconfig.NewKubeletSystemdConfig(kubeletExtraArgs)
 	if err != nil {
 		return err
 	}
