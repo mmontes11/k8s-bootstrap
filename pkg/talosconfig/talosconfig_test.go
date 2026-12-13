@@ -7,7 +7,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
-func TestNewKubeletConfiguration(t *testing.T) {
+func TestNewKubeletConfig(t *testing.T) {
 	tests := []struct {
 		name          string
 		clusterDomain string
@@ -91,7 +91,7 @@ serverTLSBootstrap: true
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config, err := NewKubeletConfiguration(tt.clusterDomain, tt.clusterDNS)
+			config, err := NewKubeletConfig(tt.clusterDomain, tt.clusterDNS)
 			if diff := cmp.Diff(tt.wantConfig, config); diff != "" {
 				t.Errorf("unexpected kubelet configuration (want, got):\n%s", diff)
 			}
@@ -102,7 +102,7 @@ serverTLSBootstrap: true
 	}
 }
 
-func TestNewKubeletServiceDropIn(t *testing.T) {
+func TestNewKubeletSystemdConfig(t *testing.T) {
 	tests := []struct {
 		name             string
 		kubeletExtraArgs string
@@ -132,7 +132,7 @@ func TestNewKubeletServiceDropIn(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			dropIn, err := NewKubeletServiceDropIn(tt.kubeletExtraArgs)
+			dropIn, err := NewKubeletSystemdConfig(tt.kubeletExtraArgs)
 			if diff := cmp.Diff(tt.wantDropIn, dropIn); diff != "" {
 				t.Errorf("unexpected kubelet service drop-in (want, got):\n%s", diff)
 			}

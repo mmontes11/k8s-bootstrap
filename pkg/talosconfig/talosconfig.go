@@ -16,11 +16,11 @@ const (
 	kubeletConfigArgs     = "--config=/var/lib/kubelet/config.yaml"
 )
 
-// NewKubeletConfiguration renders the KubeletConfiguration file copied to
+// NewKubeletConfig renders the KubeletConfiguration file copied to
 // /var/lib/kubelet/config.yaml in the target node. clusterDomain and clusterDNS
 // are the values read from the Talos control-plane kubeletconfig; clusterDNS is
 // rendered as an indented JSON array, the way talosctl -o jsonpath renders it.
-func NewKubeletConfiguration(clusterDomain string, clusterDNS []string) (string, error) {
+func NewKubeletConfig(clusterDomain string, clusterDNS []string) (string, error) {
 	if clusterDNS == nil {
 		clusterDNS = []string{}
 	}
@@ -56,10 +56,10 @@ serverTLSBootstrap: true
 	return buf.String(), nil
 }
 
-// NewKubeletServiceDropIn renders the systemd drop-in copied to
+// NewKubeletSystemdConfig renders the systemd drop-in copied to
 // /usr/lib/systemd/system/kubelet.service.d/20-talos.conf in the target node.
 // kubeletExtraArgs is appended to the kubelet invocation as is.
-func NewKubeletServiceDropIn(kubeletExtraArgs string) (string, error) {
+func NewKubeletSystemdConfig(kubeletExtraArgs string) (string, error) {
 	tpl := createTpl("kubelet-service-drop-in", `[Service]
 EnvironmentFile=-/etc/default/kubelet
 ExecStart=
