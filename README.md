@@ -149,6 +149,10 @@ kboot join talos --control-plane <host> --target-node <host> --dry-run
 
 The full CLI reference — every command, subcommand and flag: [docs/cli-reference/kboot.md](docs/cli-reference/kboot.md).
 
+## Development
+
+The development environment — Talos and kubeadm clusters and an Ubuntu node container in Docker — the `make` targets that provision it and how to reproduce the e2e suite by hand: [docs/development.md](docs/development.md).
+
 ## Runbooks
 
 Other operational procedures live in dedicated runbooks:
