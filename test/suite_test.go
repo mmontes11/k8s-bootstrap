@@ -38,7 +38,7 @@ const (
 	// clusterName is the fixed name of the Docker Talos cluster; the
 	// provisioning targets remove the leftovers of a previous run of the same
 	// name before provisioning.
-	clusterName = "talos-config-test"
+	clusterName = "kboot-test"
 	// controlPlane is the address the suite publishes the Kubernetes API and
 	// the Talos API on.
 	controlPlane = "127.0.0.1"
@@ -121,7 +121,7 @@ var _ = AfterSuite(func() {
 // target node with the development make targets, which also generate the
 // credentials and the configuration files the command expects to find.
 func provision() (*testEnv, error) {
-	workDir, err := os.MkdirTemp("", "talos-config-test")
+	workDir, err := os.MkdirTemp("", "kboot-test")
 	if err != nil {
 		return nil, err
 	}
