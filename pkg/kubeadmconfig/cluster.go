@@ -76,22 +76,26 @@ func ValidateToken(token string) error {
 }
 
 // newBootstrapTokenSecret builds the bootstrap token Secret `kubeadm token
-// create` stores in the cluster for the token. The Secret follows the
-// requirements the bootstrap token documentation describes —
+// create` stores in the cluster for the token.
+//
+// The Secret follows the bootstrap token requirements documented at
 // https://kubernetes.io/docs/reference/access-authn-authz/bootstrap-tokens/:
-// the bootstrap-token-<id> name in the kube-system namespace, the
-// bootstrap.token.kubernetes.io type and the data keys below, which the API
-// server's token authenticator expects. kubeadm's own encoder lives in
-// cmd/kubeadm/app/apis/bootstraptoken, which is not an importable package, so
-// this mirrors the data kubeadm's encodeTokenSecretData writes: the API
-// server's bootstrap token authenticator rejects the token unless the
+// it is named bootstrap-token-<id>, it lives in the kube-system namespace, it
+// is of type bootstrap.token.kubernetes.io, and it carries the data keys the
+// API server's token authenticator expects.
+//
+// kubeadm's own encoder lives in cmd/kubeadm/app/apis/bootstraptoken, which is
+// not an importable package, so this mirrors the data kubeadm's
+// encodeTokenSecretData writes. The authenticator rejects the token unless the
 // "token-id" key matches the ID in the bearer token, requires
-// "usage-bootstrap-authentication"=true and reads the authenticated groups
-// from "auth-extra-groups". The default group is the one `kubeadm token
-// create` applies, the one the node bootstrap ClusterRoles are bound to. The
-// join kubeadm e2e suite validates the Secret against a real kubeadm cluster,
-// so a kubeadm change to this format fails the suite instead of diverging
-// silently.
+// "usage-bootstrap-authentication"=true, and reads the authenticated groups
+// from "auth-extra-groups": the default node token group, the one `kubeadm
+// token create` applies and the one the node bootstrap ClusterRoles are bound
+// to.
+//
+// The join kubeadm e2e suite validates the Secret against a real kubeadm
+// cluster, so a kubeadm change to this format fails the suite instead of
+// diverging silently.
 func newBootstrapTokenSecret(id, secret string, now time.Time) *corev1.Secret {
 	return &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{
