@@ -46,6 +46,14 @@ test: ## Run all tests. The integration suite requires Docker and talosctl.
 lint: golangci-lint ## Lint.
 	GOTOOLCHAIN=go$(GO_MOD_VERSION) $(GOLANGCI_LINT) run
 
+##@ Documentation
+
+CLI_REFERENCE_DIR ?= docs/cli-reference
+
+.PHONY: docs-cli
+docs-cli: ## Generate the CLI reference under docs/cli-reference.
+	$(GO) run ./cmd/kboot docs --output-dir=$(CLI_REFERENCE_DIR)
+
 ##@ Release
 
 .PHONY: release
