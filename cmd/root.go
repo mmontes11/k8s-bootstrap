@@ -1,6 +1,6 @@
-// Package kboot builds the kboot command tree: the commands of the Kubernetes
+// Package cmd builds the kboot command tree: the commands of the Kubernetes
 // bootstrap toolkit and the flags they bind.
-package kboot
+package cmd
 
 import (
 	"github.com/spf13/cobra"
@@ -20,10 +20,6 @@ func NewRootCmd() *cobra.Command {
 		Use:          "kboot",
 		Short:        "Kubernetes bootstrap toolkit",
 		SilenceUsage: true,
-		// The CLI reference under docs/cli-reference is generated from the command
-		// tree and checked against the committed one in CI: without this, the
-		// generation date would make every run differ.
-		DisableAutoGenTag: true,
 	}
 	rootCmd.AddCommand(newJoinCmd())
 	// The CLI reference includes the completion command, which Cobra adds when

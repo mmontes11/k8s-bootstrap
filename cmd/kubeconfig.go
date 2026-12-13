@@ -1,4 +1,4 @@
-package kboot
+package cmd
 
 import (
 	"errors"
