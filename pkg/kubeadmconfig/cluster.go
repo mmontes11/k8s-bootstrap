@@ -76,7 +76,12 @@ func ValidateToken(token string) error {
 }
 
 // newBootstrapTokenSecret builds the bootstrap token Secret `kubeadm token
-// create` stores in the cluster for the token. kubeadm's own encoder lives in
+// create` stores in the cluster for the token. The Secret follows the
+// requirements the bootstrap token documentation describes —
+// https://kubernetes.io/docs/reference/access-authn-authz/bootstrap-tokens/:
+// the bootstrap-token-<id> name in the kube-system namespace, the
+// bootstrap.token.kubernetes.io type and the data keys below, which the API
+// server's token authenticator expects. kubeadm's own encoder lives in
 // cmd/kubeadm/app/apis/bootstraptoken, which is not an importable package, so
 // this mirrors the data kubeadm's encodeTokenSecretData writes: the API
 // server's bootstrap token authenticator rejects the token unless the
