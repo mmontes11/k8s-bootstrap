@@ -101,3 +101,18 @@ RUN_KUBEADM_FLAGS ?= --config-path=$(DEV_DIR)/kubeadm-join.yaml --target-node=$$
 .PHONY: run-kubeadm
 run-kubeadm: build ## Run kboot join kubeadm against the development environment (needs cluster-talos and node-ubuntu). Override with RUN_KUBEADM_FLAGS to target another cluster.
 	$(DEV_KBOOT_ENV) bin/kboot join kubeadm $(RUN_KUBEADM_FLAGS)
+
+.PHONY: nodes
+nodes: kubectl ## List the nodes of the development Kubernetes clusters: the Talos cluster and the kind cluster, whichever is provisioned.
+	@if [ -f $(DEV_DIR)/kubeconfig ]; then \
+		echo "== Talos cluster $(TALOS_CLUSTER_NAME) =="; \
+		$(KUBECTL) --kubeconfig $(DEV_DIR)/kubeconfig get nodes -o wide; \
+	else \
+		echo "Talos cluster $(TALOS_CLUSTER_NAME): not provisioned (run make cluster-talos)"; \
+	fi
+	@if [ -f $(DEV_DIR)/kind-kubeconfig ]; then \
+		echo "== kind cluster $(KIND_CLUSTER_NAME) =="; \
+		$(KUBECTL) --kubeconfig $(DEV_DIR)/kind-kubeconfig get nodes -o wide; \
+	else \
+		echo "kind cluster $(KIND_CLUSTER_NAME): not provisioned (run make cluster-kubeadm)"; \
+	fi

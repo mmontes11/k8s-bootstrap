@@ -44,6 +44,14 @@
 			"datasource": "github-tags",
 			"depName": "kubernetes-sigs/kind",
 			"versioning": "semver"
+		},
+		{
+			"description": "Bump the kubectl version pinned in make/deps.mk",
+			"matchFileNames": ["make/deps.mk"],
+			"matchStrings": ["KUBECTL_VERSION \\?= (?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
+			"datasource": "github-tags",
+			"depName": "kubernetes/kubernetes",
+			"versioning": "semver"
 		}
 	]
 }

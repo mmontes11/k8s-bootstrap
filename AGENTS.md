@@ -30,6 +30,7 @@ The join commands **never execute the join remotely**: preparing the node is the
 | `make build` / `make lint` / `make docs-cli` / `make release` | Build, lint, generate the CLI reference, test a release locally. |
 | `make cluster-talos` / `make cluster-kubeadm` / `make node-ubuntu` | Provision the development clusters and node in Docker. |
 | `make run-talos` / `make run-kubeadm` | Run `kboot` against the development environment. |
+| `make nodes` | List the nodes of the development clusters (installs kubectl under `bin/` if needed). |
 | `make cluster-clean` | Tear the development environment down. |
 
 ## Working on the e2e suite
