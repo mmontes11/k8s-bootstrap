@@ -62,6 +62,19 @@ func NewBootstrapToken(now time.Time) (string, *corev1.Secret, error) {
 	return generated, newBootstrapTokenSecret(id, secret, now), nil
 }
 
+// ValidateToken fails when the token is not a valid bootstrap token: the
+// check delegates to kubeadm's own validator — bootstraputil, the package
+// `kubeadm token create` uses — so the accepted format cannot diverge from
+// the one kubeadm accepts. An empty token is fine: one is derived from the
+// cluster.
+func ValidateToken(token string) error {
+	if token != "" && !bootstraputil.IsValidBootstrapToken(token) {
+		return errors.New("the token is not a valid bootstrap token: it must be in the id.secret format " +
+			"(six lowercase alphanumeric characters, a dot and sixteen), as kubeadm token create prints")
+	}
+	return nil
+}
+
 // newBootstrapTokenSecret builds the bootstrap token Secret `kubeadm token
 // create` stores in the cluster for the token. kubeadm's own encoder lives in
 // cmd/kubeadm/app/apis/bootstraptoken, which is not an importable package, so
@@ -77,7 +90,7 @@ func NewBootstrapToken(now time.Time) (string, *corev1.Secret, error) {
 func newBootstrapTokenSecret(id, secret string, now time.Time) *corev1.Secret {
 	return &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      "bootstrap-token-" + id,
+			Name:      bootstraputil.BootstrapTokenSecretName(id),
 			Namespace: "kube-system",
 		},
 		Type: corev1.SecretTypeBootstrapToken,

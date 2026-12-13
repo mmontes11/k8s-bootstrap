@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
-	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -19,10 +18,6 @@ import (
 	"github.com/mmontes11/k8s-bootstrap/pkg/kubeadmconfig"
 	"github.com/mmontes11/k8s-bootstrap/pkg/remotecopy"
 )
-
-// bootstrapTokenPattern matches a bootstrap token in the id.secret format
-// kubeadm accepts: six lowercase alphanumeric characters, a dot and sixteen.
-var bootstrapTokenPattern = regexp.MustCompile(`^[a-z0-9]{6}\.[a-z0-9]{16}$`)
 
 // newJoinKubeadmCmd builds the join kubeadm command: it generates the kubeadm
 // join configuration an Ubuntu node needs to join a kubeadm cluster.
@@ -43,137 +38,125 @@ var bootstrapTokenPattern = regexp.MustCompile(`^[a-z0-9]{6}\.[a-z0-9]{16}$`)
 // is derived it is generated locally instead of creating the bootstrap token
 // Secret in the cluster.
 func newJoinKubeadmCmd() *cobra.Command {
-	var (
-		configPath        string
-		apiServerEndpoint string
-		token             string
-		caCertHash        string
-		labelKey          string
-		labelValue        string
-		taint             string
-		targetNode        string
-		targetPath        string
-	)
-
 	cmd := &cobra.Command{
 		Use:   "kubeadm",
 		Short: "Generate the kubeadm join configuration for a node",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if targetNode != "" && targetPath == "" {
-				return errors.New("--target-path is required when --target-node is provided")
-			}
-			if targetNode == "" && targetPath != "" {
-				return errors.New("--target-path requires --target-node")
-			}
-			if err := checkTokenFormat(token); err != nil {
-				return err
-			}
-
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-
-			logger, err := cmdLogger(cmd)
-			if err != nil {
-				return err
-			}
-
-			// Interrupting the command cancels the API calls it has in flight.
-			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-			defer stop()
-
-			if apiServerEndpoint == "" {
-				apiServerEndpoint, err = kubeconfigEndpoint()
-				if err != nil {
-					return err
-				}
-				logger.Info("Derived API server endpoint from the current kubeconfig context", "endpoint", apiServerEndpoint)
-			}
-
-			caCertHash, token, err = deriveClusterValues(ctx, logger, caCertHash, token, dryRun)
-			if err != nil {
-				return err
-			}
-
-			opts := []kubeadmconfig.Option{
-				kubeadmconfig.WithAPIServerEndpoint(apiServerEndpoint),
-				kubeadmconfig.WithToken(token),
-				kubeadmconfig.WithCACertHash(caCertHash),
-			}
-			if labelKey != "" && labelValue != "" {
-				opts = append(opts, kubeadmconfig.WithLabel(labelKey, labelValue))
-			}
-			if taint != "" {
-				opts = append(opts, kubeadmconfig.WithTaint(taint))
-			}
-
-			joinConfig, err := kubeadmconfig.NewJoinConfig(opts...)
-			if err != nil {
-				return fmt.Errorf("error getting join configuration: %w", err)
-			}
-
-			// The generated configuration is written to --config-path when
-			// provided, to stdout otherwise; when it is copied to a target
-			// node it comes from that file, or from a temporary one when
-			// there is no local file.
-			if configPath != "" {
-				logger.Info("Generating join configuration file", "path", configPath)
-				file, err := os.Create(configPath)
-				if err != nil {
-					return fmt.Errorf("error opening %q file: %w", configPath, err)
-				}
-				defer func() { _ = file.Close() }()
-
-				if _, err := file.Write([]byte(joinConfig)); err != nil {
-					return fmt.Errorf("error writing join configuration: %w", err)
-				}
-			} else if targetNode == "" {
-				if _, err := cmd.OutOrStdout().Write([]byte(joinConfig)); err != nil {
-					return fmt.Errorf("error writing join configuration: %w", err)
-				}
-			}
-
-			if targetNode != "" {
-				if dryRun {
-					logger.Info("Dry-run mode: skipping the copy of the join configuration to the target node",
-						"target-node", targetNode, "target-path", targetPath)
-				} else if err := copyConfigToNode(logger, joinConfig, configPath, targetNode, targetPath); err != nil {
-					return err
-				}
-			}
-			return nil
+			return runJoinKubeadm(cmd)
 		},
 	}
-
-	cmd.Flags().StringVar(&configPath, "config-path", "",
+	cmd.Flags().String("config-path", "",
 		"Path where the join configuration will be written. For example: config/kubeadm-join.yaml."+
 			"If not provided, stdout is used.")
-	cmd.Flags().StringVar(&apiServerEndpoint, "api-server-endpoint", "",
+	cmd.Flags().String("api-server-endpoint", "",
 		"API server endpoint used to bootstrap the Node. For example: 10.0.0.20:6443."+
 			"Derived from the current kubeconfig context when not provided.")
-	cmd.Flags().StringVar(&token, "token", "",
+	cmd.Flags().String("token", "",
 		"Token used to bootstrap the Node. A bootstrap token is created in the cluster when not provided, "+
 			"generated locally without creating the Secret in --dry-run mode.")
-	cmd.Flags().StringVar(&caCertHash, "ca-cert-hash", "",
+	cmd.Flags().String("ca-cert-hash", "",
 		"CA certificate hash used to bootstrap the Node. Derived from the cluster CA when not provided.")
-	cmd.Flags().StringVar(&labelKey, "label-key", "", "Label key to be added to the Node.")
-	cmd.Flags().StringVar(&labelValue, "label-value", "", "Label value to be added to the Node.")
-	cmd.Flags().StringVar(&taint, "taint", "", "Taint to be added to the Node.")
-	cmd.Flags().StringVar(&targetNode, "target-node", "",
+	cmd.Flags().String("label-key", "", "Label key to be added to the Node.")
+	cmd.Flags().String("label-value", "", "Label value to be added to the Node.")
+	cmd.Flags().String("taint", "", "Taint to be added to the Node.")
+	cmd.Flags().String("target-node", "",
 		"Address of the node to copy the join configuration to. The configuration is copied over SSH/SFTP; "+
 			"--target-path is required.")
-	cmd.Flags().StringVar(&targetPath, "target-path", "",
+	cmd.Flags().String("target-path", "",
 		"Path the join configuration is copied to on the target node. Requires --target-node.")
-
 	return cmd
 }
 
-// checkTokenFormat fails on a --token value that is not a bootstrap token:
-// the flag is validated here so a typo fails at generation time instead of on
-// the joining node, where a malformed token surfaces as an opaque TLS
-// bootstrap error. An empty token is fine: one is derived from the cluster.
-func checkTokenFormat(token string) error {
-	if token != "" && !bootstrapTokenPattern.MatchString(token) {
-		return errors.New("--token must be a bootstrap token in the id.secret format " +
-			"(six lowercase alphanumeric characters, a dot and sixteen), as kubeadm token create prints")
+func runJoinKubeadm(cmd *cobra.Command) error {
+	configPath, _ := cmd.Flags().GetString("config-path")
+	apiServerEndpoint, _ := cmd.Flags().GetString("api-server-endpoint")
+	token, _ := cmd.Flags().GetString("token")
+	caCertHash, _ := cmd.Flags().GetString("ca-cert-hash")
+	labelKey, _ := cmd.Flags().GetString("label-key")
+	labelValue, _ := cmd.Flags().GetString("label-value")
+	taint, _ := cmd.Flags().GetString("taint")
+	targetNode, _ := cmd.Flags().GetString("target-node")
+	targetPath, _ := cmd.Flags().GetString("target-path")
+
+	if targetNode != "" && targetPath == "" {
+		return errors.New("--target-path is required when --target-node is provided")
+	}
+	if targetNode == "" && targetPath != "" {
+		return errors.New("--target-path requires --target-node")
+	}
+	if err := kubeadmconfig.ValidateToken(token); err != nil {
+		return err
+	}
+
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+
+	logger, err := cmdLogger(cmd)
+	if err != nil {
+		return err
+	}
+
+	// Interrupting the command cancels the API calls it has in flight.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if apiServerEndpoint == "" {
+		apiServerEndpoint, err = kubeconfigEndpoint()
+		if err != nil {
+			return err
+		}
+		logger.Info("Derived API server endpoint from the current kubeconfig context", "endpoint", apiServerEndpoint)
+	}
+
+	caCertHash, token, err = deriveClusterValues(ctx, logger, caCertHash, token, dryRun)
+	if err != nil {
+		return err
+	}
+
+	opts := []kubeadmconfig.Option{
+		kubeadmconfig.WithAPIServerEndpoint(apiServerEndpoint),
+		kubeadmconfig.WithToken(token),
+		kubeadmconfig.WithCACertHash(caCertHash),
+	}
+	if labelKey != "" && labelValue != "" {
+		opts = append(opts, kubeadmconfig.WithLabel(labelKey, labelValue))
+	}
+	if taint != "" {
+		opts = append(opts, kubeadmconfig.WithTaint(taint))
+	}
+
+	joinConfig, err := kubeadmconfig.NewJoinConfig(opts...)
+	if err != nil {
+		return fmt.Errorf("error getting join configuration: %w", err)
+	}
+
+	// The generated configuration is written to --config-path when
+	// provided, to stdout otherwise; when it is copied to a target
+	// node it comes from that file, or from a temporary one when
+	// there is no local file.
+	if configPath != "" {
+		logger.Info("Generating join configuration file", "path", configPath)
+		file, err := os.Create(configPath)
+		if err != nil {
+			return fmt.Errorf("error opening %q file: %w", configPath, err)
+		}
+		defer func() { _ = file.Close() }()
+
+		if _, err := file.Write([]byte(joinConfig)); err != nil {
+			return fmt.Errorf("error writing join configuration: %w", err)
+		}
+	} else if targetNode == "" {
+		if _, err := cmd.OutOrStdout().Write([]byte(joinConfig)); err != nil {
+			return fmt.Errorf("error writing join configuration: %w", err)
+		}
+	}
+
+	if targetNode != "" {
+		if dryRun {
+			logger.Info("Dry-run mode: skipping the copy of the join configuration to the target node",
+				"target-node", targetNode, "target-path", targetPath)
+		} else if err := copyConfigToNode(logger, joinConfig, configPath, targetNode, targetPath); err != nil {
+			return err
+		}
 	}
 	return nil
 }
