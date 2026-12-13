@@ -5,11 +5,11 @@ package main
 import (
 	"os"
 
-	"github.com/mmontes11/k8s-bootstrap/cmd"
+	"github.com/mmontes11/k8s-bootstrap/cmd/kboot"
 )
 
 func main() {
-	if err := cmd.NewRootCmd().Execute(); err != nil {
+	if err := kboot.NewRootCmd().Execute(); err != nil {
 		os.Exit(1)
 	}
 }

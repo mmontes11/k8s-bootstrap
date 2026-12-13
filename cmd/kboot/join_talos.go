@@ -16,7 +16,7 @@
 // The global --dry-run flag generates the configuration files as usual but
 // performs no side effects: the copy to the target node and the ConfigMap
 // patch are skipped.
-package cmd
+package kboot
 
 import (
 	"bytes"
