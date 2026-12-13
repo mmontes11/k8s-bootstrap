@@ -154,7 +154,7 @@ The full CLI reference — every command, subcommand and flag: [docs/cli-referen
 Other operational procedures live in dedicated runbooks:
 
 - [Renew a worker node's kubelet client certificate](docs/runbooks/renew-kubelet-client-certificate.md)
-- [Raspberry Pi 5 NVMe storage nodes](docs/rpi5-nvme-storage-node.md)
+- [Raspberry Pi 5 NVMe storage nodes](docs/runbooks/rpi5-nvme-storage-node.md)
 
 ## Kubeconfig
 
