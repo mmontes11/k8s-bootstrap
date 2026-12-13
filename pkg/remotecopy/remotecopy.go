@@ -90,6 +90,21 @@ func (c *Client) Upload(local, remote string) error {
 	return nil
 }
 
+// Read returns the content of the remote file.
+func (c *Client) Read(remote string) ([]byte, error) {
+	file, err := c.sftpClient.Open(remote)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", remote, err)
+	}
+	defer func() { _ = file.Close() }()
+
+	content, err := io.ReadAll(file)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", remote, err)
+	}
+	return content, nil
+}
+
 // dialSSH connects to the target node as root, verifying its host key against
 // ~/.ssh/known_hosts and authenticating with the SSH agent or the default
 // identity files.

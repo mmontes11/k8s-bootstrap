@@ -10,8 +10,8 @@
 // ssh and scp. The former scripts/talos-config.sh comes back deprecated but
 // standalone — it does not delegate to this command.
 //
-// Running it against an already-configured node is idempotent: the files are
-// copied again unchanged and the ConfigMap patch is skipped.
+// Running it against an already-configured node is idempotent: the files
+// already in place are not copied again and the ConfigMap patch is skipped.
 //
 // The global --dry-run flag generates the configuration files as usual but
 // performs no side effects: the copy to the target node and the ConfigMap
@@ -19,6 +19,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -286,7 +287,9 @@ func kubeletConfig(ctx context.Context, talosClient *talosclient.Client) (string
 
 // copyToNode copies the generated files to the kubelet directories on the
 // target node over SSH/SFTP, the shared remotecopy utilities doing the
-// connecting, the directory creation and the uploading.
+// connecting, the directory creation and the uploading. A file already on the
+// node with the same content is not copied again, so running the command
+// against an already-configured node leaves the node untouched.
 func copyToNode(logger *slog.Logger, configDir, targetNode string) error {
 	logger.Info("Copying config files to remote node", "target-node", targetNode)
 
@@ -296,6 +299,7 @@ func copyToNode(logger *slog.Logger, configDir, targetNode string) error {
 	}
 	defer func() { _ = client.Close() }()
 
+	copied := false
 	for _, file := range []struct{ local, remote string }{
 		{"bootstrap-kubelet.conf", "/etc/kubernetes/bootstrap-kubelet.conf"},
 		{"kubelet.conf", "/etc/kubernetes/kubelet.conf"},
@@ -303,12 +307,27 @@ func copyToNode(logger *slog.Logger, configDir, targetNode string) error {
 		{"config.yaml", "/var/lib/kubelet/config.yaml"},
 		{"20-talos.conf", "/usr/lib/systemd/system/kubelet.service.d/20-talos.conf"},
 	} {
+		local, err := os.ReadFile(filepath.Join(configDir, file.local))
+		if err != nil {
+			return fmt.Errorf("error reading %s: %w", file.local, err)
+		}
+		// A file that cannot be read is not known to be in place: the copy
+		// brings the node to the generated state either way.
+		remote, err := client.Read(file.remote)
+		if err == nil && bytes.Equal(local, remote) {
+			continue
+		}
 		if err := client.Upload(filepath.Join(configDir, file.local), file.remote); err != nil {
 			return err
 		}
+		copied = true
 	}
 
-	logger.Info("Config files copied successfully", "target-node", targetNode)
+	if copied {
+		logger.Info("Config files copied successfully", "target-node", targetNode)
+	} else {
+		logger.Info("Config files already up to date", "target-node", targetNode)
+	}
 	return nil
 }
 
