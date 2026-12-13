@@ -1,0 +1,49 @@
+{
+	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
+	"extends": ["config:recommended"],
+	"packageRules": [
+		{
+			"description": "Auto-merge the patch and minor updates of the Go modules, the CI actions and the pinned tools; the major ones need a manual review",
+			"matchManagers": ["gomod", "github-actions", "regex"],
+			"matchUpdateTypes": ["patch", "minor"],
+			"automerge": true
+		}
+	],
+	"regexManagers": [
+		{
+			"description": "Bump the golangci-lint version pinned in the Makefile and the CI workflow",
+			"matchFileNames": ["Makefile", ".github/workflows/ci.yml"],
+			"matchStrings": [
+				"GOLANGCI_LINT_VERSION \\?= (?<currentValue>v\\d+\\.\\d+\\.\\d+)",
+				"GOLANGCI_VERSION: \"(?<currentValue>v\\d+\\.\\d+\\.\\d+)\""
+			],
+			"datasource": "github-tags",
+			"depName": "golangci/golangci-lint",
+			"versioning": "semver"
+		},
+		{
+			"description": "Bump the goreleaser version pinned in the Makefile",
+			"matchFileNames": ["Makefile"],
+			"matchStrings": ["GORELEASER_VERSION \\?= (?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
+			"datasource": "github-tags",
+			"depName": "goreleaser/goreleaser",
+			"versioning": "semver"
+		},
+		{
+			"description": "Bump the talosctl version pinned in the CI workflow",
+			"matchFileNames": [".github/workflows/ci.yml"],
+			"matchStrings": ["TALOS_VERSION: \"(?<currentValue>v\\d+\\.\\d+\\.\\d+)\""],
+			"datasource": "github-tags",
+			"depName": "siderolabs/talos",
+			"versioning": "semver"
+		},
+		{
+			"description": "Bump the kind version pinned in the CI workflow",
+			"matchFileNames": [".github/workflows/ci.yml"],
+			"matchStrings": ["KIND_VERSION: \"(?<currentValue>v\\d+\\.\\d+\\.\\d+)\""],
+			"datasource": "github-tags",
+			"depName": "kubernetes-sigs/kind",
+			"versioning": "semver"
+		}
+	]
+}
