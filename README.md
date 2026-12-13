@@ -33,7 +33,7 @@ Setup the control-plane by running:
 sudo bash control-plane.sh
 ```
 
-Generate the kubeadm join configuration for each node from the control-plane and copy it to the node in one step — `kboot` derives the API server endpoint, the bootstrap token and the CA certificate hash from the cluster, and copies the generated configuration to `--target-node` over SSH/SFTP. One invocation per node, with the labels and taint of its node type:
+Generate the kubeadm join configuration for each node from the control-plane and copy it to the node in one step — [`kboot`](#kboot) derives the API server endpoint, the bootstrap token and the CA certificate hash from the cluster, and copies the generated configuration to `--target-node` over SSH/SFTP. One invocation per node, with the labels and taint of its node type:
 
 ```bash
 kboot join kubeadm \
