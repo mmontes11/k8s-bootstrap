@@ -80,16 +80,7 @@ cluster-kubeadm-delete: ## Delete the kind cluster.
 node-ubuntu: node-ubuntu-delete ## Start an Ubuntu container simulating a node to join, with the SSH credentials kboot needs in DEV_DIR/home and its address in DEV_DIR/node-address.
 	@mkdir -p $(DEV_DIR)/home/.ssh
 	$(DOCKER) network create $(NODE_NETWORK_NAME) >/dev/null
-	@if ! $(DOCKER) image inspect $(NODE_IMAGE) >/dev/null 2>&1; then \
-		for attempt in 1 2 3; do \
-			$(DOCKER) pull $(NODE_IMAGE) && exit 0; \
-			echo "pull of $(NODE_IMAGE) failed (attempt $$attempt of 3), retrying in 15s..."; \
-			sleep 15; \
-		done; \
-		echo "failed to pull $(NODE_IMAGE) after 3 attempts" >&2; \
-		exit 1; \
-	fi
-	$(DOCKER) run -d --name $(NODE_CONTAINER_NAME) --network $(NODE_NETWORK_NAME) $(NODE_IMAGE) bash -c 'set -e; installed=0; for attempt in 1 2 3; do if apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssh-server iproute2; then installed=1; break; fi; echo "apt-get failed (attempt $$attempt of 3), retrying in 5s..."; sleep 5; apt-get clean; rm -rf /var/lib/apt/lists; done; [ "$$installed" = 1 ] || { echo "apt-get failed after 3 attempts" >&2; exit 1; }; install -d -m 700 /run/sshd /root/.ssh; chmod 700 /root; ssh-keygen -q -t ed25519 -f /etc/ssh/host_ed25519 -N ""; exec /usr/sbin/sshd -D -e -h /etc/ssh/host_ed25519'
+	$(DOCKER) run -d --name $(NODE_CONTAINER_NAME) --network $(NODE_NETWORK_NAME) $(NODE_IMAGE) bash -c 'set -e; apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssh-server iproute2; install -d -m 700 /run/sshd /root/.ssh; chmod 700 /root; ssh-keygen -q -t ed25519 -f /etc/ssh/host_ed25519 -N ""; exec /usr/sbin/sshd -D -e -h /etc/ssh/host_ed25519'
 	@echo "Waiting for the node sshd to listen on port 22..."
 	@deadline=$$(($$(date +%s) + 300)); \
 	until $(DOCKER) exec $(NODE_CONTAINER_NAME) ss -tnal 2>/dev/null | grep -q ":22 "; do \
