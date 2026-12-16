@@ -29,15 +29,14 @@ The join commands **never execute the join remotely**: preparing the node is the
 | `make test` | Run all tests. The e2e suite requires Docker and provisions its environment with the development targets. |
 | `make build` / `make lint` / `make docs-cli` / `make release` | Build, lint, generate the CLI reference, test a release locally. |
 | `make cluster-talos` / `make cluster-kubeadm` / `make node-ubuntu` | Provision the development clusters and node in Docker. |
-| `make run-talos` / `make run-kubeadm` | Run `kboot` against the development environment. |
-| `make nodes` | List the nodes of the development clusters (installs kubectl under `bin/` if needed). |
-| `make cluster-clean` | Tear the development environment down. |
+| `make run-talos` | Run `kboot join talos` against the development environment. |
+| `make cluster-delete` | Tear the development environment down. |
 
 ## Working on the e2e suite
 
 - The suite drives the `make/dev.mk` targets (`cluster-talos`, `node-ubuntu`, `cluster-kubeadm`) with overridden resource names and a temporary `DEV_DIR`. Never inline provisioning commands in Go, and never depend on a tool the machine happens to have: the make targets install `talosctl` and `kind` under `bin/`.
 - New development flows belong in make targets first, so they are reproducible by hand, and the suite reuses them.
-- The suite cleans up after itself (`cluster-clean` plus removing its temporary directory). Keep it that way, and never leave resources behind on failure paths.
+- The suite cleans up after itself (`cluster-delete` plus removing its temporary directory). Keep it that way, and never leave resources behind on failure paths.
 
 ## Conventions
 

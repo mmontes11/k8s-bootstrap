@@ -15,16 +15,12 @@ $(LOCALBIN):
 GO ?= go
 DOCKER ?= docker
 KIND ?= $(LOCALBIN)/kind
-KUBECTL ?= $(LOCALBIN)/kubectl
 TALOSCTL ?= $(LOCALBIN)/talosctl
 GOLANGCI_LINT ?= $(LOCALBIN)/golangci-lint
 GORELEASER ?= $(LOCALBIN)/goreleaser
 
 ## Tool Versions
 KIND_VERSION ?= v0.33.0
-# The development clusters run Kubernetes 1.37 (the kind node image and the
-# Talos default), so kubectl tracks the same minor version.
-KUBECTL_VERSION ?= v1.37.1
 TALOSCTL_VERSION ?= v1.14.7
 GOLANGCI_LINT_VERSION ?= v1.60.1
 GORELEASER_VERSION ?= v2.2.0
@@ -42,12 +38,6 @@ kind: $(KIND) ## Download kind locally if necessary.
 $(KIND): | $(LOCALBIN)
 	curl -fsSL "https://kind.sigs.k8s.io/dl/$(KIND_VERSION)/kind-$(GO_OS)-$(GO_ARCH)" -o $(KIND)
 	chmod +x $(KIND)
-
-.PHONY: kubectl
-kubectl: $(KUBECTL) ## Download kubectl locally if necessary.
-$(KUBECTL): | $(LOCALBIN)
-	curl -fsSL "https://dl.k8s.io/release/$(KUBECTL_VERSION)/bin/$(GO_OS)/$(GO_ARCH)/kubectl" -o $(KUBECTL)
-	chmod +x $(KUBECTL)
 
 .PHONY: talosctl
 talosctl: $(TALOSCTL) ## Download talosctl locally if necessary.

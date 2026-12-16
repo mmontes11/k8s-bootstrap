@@ -20,12 +20,12 @@ DEV_DIR ?= $(shell pwd)/.dev
 
 ## Resource names. The e2e suite overrides these to keep its runs isolated
 ## from a developer's environment.
-TALOS_CLUSTER_NAME ?= kboot-dev
+TALOS_CLUSTER_NAME ?= kboot-talos
 KIND_CLUSTER_NAME ?= kboot-kubeadm
 # The kind node image pins the Kubernetes version the join configuration is
 # validated against.
 KIND_NODE_IMAGE ?= kindest/node:v1.37.0
-NODE_CONTAINER_NAME ?= kboot-node-ubuntu
+NODE_CONTAINER_NAME ?= kboot-ubuntu
 NODE_NETWORK_NAME ?= $(NODE_CONTAINER_NAME)-network
 NODE_IMAGE ?= ubuntu:24.04
 
@@ -33,7 +33,7 @@ NODE_IMAGE ?= ubuntu:24.04
 CONTROL_PLANE ?= 127.0.0.1
 
 .PHONY: cluster-talos
-cluster-talos: cluster-talos-clean talosctl ## Provision a single-control-plane Talos cluster in Docker; writes the talosconfig and the kubeconfig, rewritten for $(CONTROL_PLANE), to DEV_DIR.
+cluster-talos: cluster-talos-delete talosctl ## Provision a single-control-plane Talos cluster in Docker; writes the talosconfig and the kubeconfig, rewritten for $(CONTROL_PLANE), to DEV_DIR.
 	KUBECONFIG=$(DEV_DIR)/kubeconfig.merge $(TALOSCTL) cluster create docker \
 		--name $(TALOS_CLUSTER_NAME) \
 		--workers 0 \
@@ -47,24 +47,24 @@ cluster-talos: cluster-talos-clean talosctl ## Provision a single-control-plane 
 	@mv $(DEV_DIR)/talosconfig.generated $(DEV_DIR)/talosconfig
 	@echo "Talos cluster $(TALOS_CLUSTER_NAME) ready: talosconfig and kubeconfig in $(DEV_DIR)"
 
-.PHONY: cluster-talos-clean
-cluster-talos-clean: ## Destroy the Talos cluster and remove the containers, the network and the state it left behind.
+.PHONY: cluster-talos-delete
+cluster-talos-delete: ## Destroy the Talos cluster and remove the containers, the network and the state it left behind.
 	-$(TALOSCTL) cluster destroy --name $(TALOS_CLUSTER_NAME) >/dev/null 2>&1 || true
 	@for id in $$($(DOCKER) ps -aq --filter name=$(TALOS_CLUSTER_NAME)); do $(DOCKER) rm -f $$id >/dev/null; done
 	-$(DOCKER) network rm $(TALOS_CLUSTER_NAME) >/dev/null 2>&1 || true
 	-rm -rf $(HOME)/.talos/clusters/$(TALOS_CLUSTER_NAME)
 
 .PHONY: cluster-kubeadm
-cluster-kubeadm: cluster-kubeadm-clean kind ## Provision a kubeadm cluster with kind; writes its kubeconfig to DEV_DIR/kind-kubeconfig.
+cluster-kubeadm: cluster-kubeadm-delete kind ## Provision a kubeadm cluster with kind; writes its kubeconfig to DEV_DIR/kind-kubeconfig.
 	$(KIND) create cluster --name $(KIND_CLUSTER_NAME) --image $(KIND_NODE_IMAGE) --kubeconfig $(DEV_DIR)/kind-kubeconfig
 	@echo "kind cluster $(KIND_CLUSTER_NAME) ready: kubeconfig in $(DEV_DIR)/kind-kubeconfig"
 
-.PHONY: cluster-kubeadm-clean
-cluster-kubeadm-clean: ## Delete the kind cluster.
+.PHONY: cluster-kubeadm-delete
+cluster-kubeadm-delete: ## Delete the kind cluster.
 	-$(KIND) delete cluster --name $(KIND_CLUSTER_NAME) >/dev/null 2>&1 || true
 
 .PHONY: node-ubuntu
-node-ubuntu: node-ubuntu-clean ## Start an Ubuntu container simulating a node to join, with the SSH credentials kboot needs in DEV_DIR/home and its address in DEV_DIR/node-address.
+node-ubuntu: node-ubuntu-delete ## Start an Ubuntu container simulating a node to join, with the SSH credentials kboot needs in DEV_DIR/home and its address in DEV_DIR/node-address.
 	@mkdir -p $(DEV_DIR)/home/.ssh
 	$(DOCKER) network create $(NODE_NETWORK_NAME) >/dev/null
 	$(DOCKER) run -d --name $(NODE_CONTAINER_NAME) --network $(NODE_NETWORK_NAME) $(NODE_IMAGE) bash -c 'set -e; apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssh-server iproute2; install -d -m 700 /run/sshd /root/.ssh; chmod 700 /root; ssh-keygen -q -t ed25519 -f /etc/ssh/host_ed25519 -N ""; exec /usr/sbin/sshd -D -e -h /etc/ssh/host_ed25519'
@@ -78,13 +78,13 @@ node-ubuntu: node-ubuntu-clean ## Start an Ubuntu container simulating a node to
 	@host_key=$$($(DOCKER) exec $(NODE_CONTAINER_NAME) cat /etc/ssh/host_ed25519.pub); node_address=$$($(DOCKER) inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' $(NODE_CONTAINER_NAME) | awk '{print $$1}'); echo "$$node_address $$host_key" > $(DEV_DIR)/home/.ssh/known_hosts; echo "$$node_address" > $(DEV_DIR)/node-address; chmod 644 $(DEV_DIR)/home/.ssh/known_hosts
 	@echo "Node $(NODE_CONTAINER_NAME) ready at $$(cat $(DEV_DIR)/node-address): SSH credentials in $(DEV_DIR)/home/.ssh"
 
-.PHONY: node-ubuntu-clean
-node-ubuntu-clean: ## Remove the node container and its network.
+.PHONY: node-ubuntu-delete
+node-ubuntu-delete: ## Remove the node container and its network.
 	-$(DOCKER) rm -f $(NODE_CONTAINER_NAME) >/dev/null 2>&1 || true
 	-$(DOCKER) network rm $(NODE_NETWORK_NAME) >/dev/null 2>&1 || true
 
-.PHONY: cluster-clean
-cluster-clean: cluster-talos-clean cluster-kubeadm-clean node-ubuntu-clean ## Destroy every development cluster and node.
+.PHONY: cluster-delete
+cluster-delete: cluster-talos-delete cluster-kubeadm-delete node-ubuntu-delete ## Destroy every development cluster and node.
 
 ## Environment the run targets execute kboot with: the development cluster
 ## credentials and the SSH identity node-ubuntu generated.
@@ -95,24 +95,3 @@ RUN_TALOS_FLAGS ?= --control-plane=$(CONTROL_PLANE) --target-node=$$(cat $(DEV_D
 .PHONY: run-talos
 run-talos: build ## Run kboot join talos against the development environment (needs cluster-talos and node-ubuntu). Override with RUN_TALOS_FLAGS to target another cluster.
 	$(DEV_KBOOT_ENV) bin/kboot join talos $(RUN_TALOS_FLAGS)
-
-RUN_KUBEADM_FLAGS ?= --config-path=$(DEV_DIR)/kubeadm-join.yaml --target-node=$$(cat $(DEV_DIR)/node-address) --target-path=/root/config/kubeadm-join.yaml
-
-.PHONY: run-kubeadm
-run-kubeadm: build ## Run kboot join kubeadm against the development environment (needs cluster-talos and node-ubuntu). Override with RUN_KUBEADM_FLAGS to target another cluster.
-	$(DEV_KBOOT_ENV) bin/kboot join kubeadm $(RUN_KUBEADM_FLAGS)
-
-.PHONY: nodes
-nodes: kubectl ## List the nodes of the development Kubernetes clusters: the Talos cluster and the kind cluster, whichever is provisioned.
-	@if [ -f $(DEV_DIR)/kubeconfig ]; then \
-		echo "== Talos cluster $(TALOS_CLUSTER_NAME) =="; \
-		$(KUBECTL) --kubeconfig $(DEV_DIR)/kubeconfig get nodes -o wide; \
-	else \
-		echo "Talos cluster $(TALOS_CLUSTER_NAME): not provisioned (run make cluster-talos)"; \
-	fi
-	@if [ -f $(DEV_DIR)/kind-kubeconfig ]; then \
-		echo "== kind cluster $(KIND_CLUSTER_NAME) =="; \
-		$(KUBECTL) --kubeconfig $(DEV_DIR)/kind-kubeconfig get nodes -o wide; \
-	else \
-		echo "kind cluster $(KIND_CLUSTER_NAME): not provisioned (run make cluster-kubeadm)"; \
-	fi

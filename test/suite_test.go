@@ -35,10 +35,11 @@ import (
 )
 
 const (
-	// clusterName is the fixed name of the Docker Talos cluster; the
-	// provisioning targets remove the leftovers of a previous run of the same
-	// name before provisioning.
-	clusterName = "kboot"
+	// clusterName is the fixed name of the Docker Talos cluster; the -test
+	// suffix keeps the suite isolated from the development environment (whose
+	// cluster is named kboot). The provisioning targets remove the leftovers
+	// of a previous run of the same name before provisioning.
+	clusterName = "kboot-test"
 	// controlPlane is the address the suite publishes the Kubernetes API and
 	// the Talos API on.
 	controlPlane = "127.0.0.1"
@@ -162,10 +163,10 @@ func provision() (*testEnv, error) {
 	return env, nil
 }
 
-// deprovision destroys the clusters and the node of the run with the clean
+// deprovision destroys the clusters and the node of the run with the delete
 // make target and deletes the temporary directory provision created.
 func deprovision(env *testEnv) {
-	_ = runMake("cluster-clean",
+	_ = runMake("cluster-delete",
 		"TALOS_CLUSTER_NAME="+clusterName,
 		"KIND_CLUSTER_NAME="+kubeadmClusterName,
 		"NODE_CONTAINER_NAME="+nodeContainerName,
