@@ -23,7 +23,7 @@ All state lives in `.dev/` (gitignored; safe to delete between runs — every ta
 
 | Target | What it provisions |
 |---|---|
-| `cluster-talos` | A single-control-plane Talos cluster, publishing the Kubernetes API on `127.0.0.1:6443` and the Talos API on `127.0.0.1:50000`. Writes the `talosconfig` and the `kubeconfig` to `.dev/`, rewritten for `127.0.0.1` (the versions talosctl generated are kept as `*.original`). |
+| `cluster-talos` | A single-control-plane Talos cluster, publishing the Kubernetes API on `127.0.0.1:6443` and the Talos API on `127.0.0.1:50000`. The Docker network `kboot-talos` gets its subnet allocated by Docker itself, so it never overlaps with a network already on the machine. Writes the `talosconfig` and the `kubeconfig` to `.dev/`, rewritten for `127.0.0.1` (the versions talosctl generated are kept as `*.original`). |
 | `node-ubuntu` | An Ubuntu container running sshd on a dedicated Docker network — no host port is published, so it cannot collide with an SSH daemon on the machine. Generates the SSH credentials at runtime into `.dev/home/.ssh`, records the node host key in its `known_hosts` and the node address in `.dev/node-address`. |
 | `cluster-kubeadm` | A kind cluster (kubeadm) to validate generated join configurations against; kubeconfig in `.dev/kind-kubeconfig`. |
 | `run-talos` | `kboot join talos` against the development environment, with the `.dev/` credentials (`HOME`, `TALOSCONFIG` and `KUBECONFIG` pointed at `.dev/`). |
