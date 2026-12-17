@@ -17,11 +17,14 @@ DOCKER ?= docker
 TALOSCTL ?= $(LOCALBIN)/talosctl
 GOLANGCI_LINT ?= $(LOCALBIN)/golangci-lint
 GORELEASER ?= $(LOCALBIN)/goreleaser
+GINKGO ?= $(LOCALBIN)/ginkgo
 
 ## Tool Versions
 TALOSCTL_VERSION ?= v1.14.7
 GOLANGCI_LINT_VERSION ?= v1.60.1
 GORELEASER_VERSION ?= v2.2.0
+# Keep the Ginkgo CLI at the version of the Ginkgo library go.mod declares.
+GINKGO_VERSION ?= v2.28.0
 # Module-less `go install` invocations ignore the go directive in go.mod, so pin
 # the toolchain to the version declared there to keep tool builds reproducible.
 GO_MOD_VERSION := $(shell sed -n 's/^go //p' go.mod)
@@ -46,3 +49,8 @@ $(GOLANGCI_LINT): | $(LOCALBIN)
 goreleaser: $(GORELEASER) ## Download goreleaser locally if necessary.
 $(GORELEASER): | $(LOCALBIN)
 	GOBIN=$(LOCALBIN) $(GO) install github.com/goreleaser/goreleaser/v2@$(GORELEASER_VERSION)
+
+.PHONY: ginkgo
+ginkgo: $(GINKGO) ## Download ginkgo locally if necessary.
+$(GINKGO): | $(LOCALBIN)
+	GOTOOLCHAIN=go$(GO_MOD_VERSION) GOBIN=$(LOCALBIN) $(GO) install github.com/onsi/ginkgo/v2/ginkgo@$(GINKGO_VERSION)

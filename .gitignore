@@ -18,6 +18,9 @@ pids
 *.dylib
 bin/
 
+# Test binaries built by the ginkgo CLI
+*.test
+
 # Coverage
 cover.out
 cover.html
