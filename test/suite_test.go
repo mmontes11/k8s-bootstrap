@@ -170,6 +170,7 @@ func deprovision(env *testEnv) {
 		"TALOS_CLUSTER_NAME="+clusterName,
 		"NODE_CONTAINER_NAME="+nodeContainerName,
 		"NODE_NETWORK_NAME="+sshNetworkName,
+		"DEV_DIR="+env.workDir,
 	)
 	_ = os.RemoveAll(env.workDir)
 }

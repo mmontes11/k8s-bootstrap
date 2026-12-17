@@ -94,7 +94,8 @@ node-ubuntu-delete: ## Remove the node container and its network.
 	-$(DOCKER) network rm $(NODE_NETWORK_NAME) >/dev/null 2>&1 || true
 
 .PHONY: cluster-delete
-cluster-delete: cluster-talos-delete node-ubuntu-delete ## Destroy every development cluster and node.
+cluster-delete: cluster-talos-delete node-ubuntu-delete ## Destroy every development cluster and node and remove the development state.
+	rm -rf $(DEV_DIR)
 
 ## Environment the run targets execute kboot with: the development cluster
 ## credentials and the SSH identity node-ubuntu generated.
