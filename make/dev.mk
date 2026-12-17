@@ -23,7 +23,7 @@ DEV_DIR ?= $(shell pwd)/.dev
 TALOS_CLUSTER_NAME ?= kboot-talos
 NODE_CONTAINER_NAME ?= kboot-ubuntu
 NODE_NETWORK_NAME ?= $(NODE_CONTAINER_NAME)-network
-NODE_IMAGE ?= ubuntu:24.04
+NODE_IMAGE ?= ubuntu:26.04
 ## Image node-ubuntu builds from docker/node/Dockerfile on top of NODE_IMAGE.
 NODE_IMAGE_BUILT ?= kboot-node:$(subst :,_,$(NODE_IMAGE))
 
