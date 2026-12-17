@@ -16,8 +16,8 @@ help: ## Display this help.
 ##@ Test
 
 .PHONY: test
-test: ## Run all tests. The integration suite requires Docker; it provisions the clusters and the node it tests with the make/dev.mk targets.
-	$(GO) test ./... -count=1 -timeout 30m
+test: ginkgo ## Run all tests. The integration suite requires Docker; it provisions the clusters and the node it tests with the make/dev.mk targets.
+	$(GINKGO) --timeout 30m ./...
 
 ##@ Lint
 
