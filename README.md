@@ -151,7 +151,7 @@ The full CLI reference — every command, subcommand and flag: [docs/cli-referen
 
 ## Development
 
-The development environment — Talos and kubeadm clusters and an Ubuntu node container in Docker — the `make` targets that provision it and how to reproduce the e2e suite by hand: [docs/development.md](docs/development.md).
+The development environment — a Talos cluster and an Ubuntu node container in Docker — the `make` targets that provision it and how to reproduce the e2e suite by hand: [docs/development.md](docs/development.md).
 
 ## Runbooks
 

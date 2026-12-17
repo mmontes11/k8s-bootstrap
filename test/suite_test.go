@@ -1,19 +1,19 @@
 // Package test runs the kboot join commands end to end against a real Talos
 // control-plane cluster, an SSH/SFTP target node simulated by an Ubuntu
 // container, and the kubeconfig-in-cluster ConfigMap the Talos bootstrap
-// creates. The join kubeadm command's generated configuration is additionally
-// validated against a real kubeadm cluster provisioned with kind.
+// creates. The join kubeadm command's generated configuration is validated
+// against the same cluster: its API server accepts the bootstrap handshake
+// the command's token and CA certificate hash prepare.
 //
 // The suite provisions its environment with the same make targets a developer
-// uses by hand — cluster-talos, node-ubuntu and cluster-kubeadm from
-// make/dev.mk — overridden with the suite's own resource names and a temporary
-// state directory, so the e2e behavior is reproducible by hand and CI runs
-// exactly the documented flow. It requires Docker and make on the machine
-// running it; the cluster tools (talosctl, kind) are installed under bin/ by
-// those targets. All credentials (SSH keys, Talos and Kubernetes
-// certificates) are generated at runtime inside a temporary directory and
-// removed afterwards; nothing secret is committed or shipped to the test
-// environment.
+// uses by hand — cluster-talos and node-ubuntu from make/dev.mk — overridden
+// with the suite's own resource names and a temporary state directory, so the
+// e2e behavior is reproducible by hand and CI runs exactly the documented
+// flow. It requires Docker and make on the machine running it; the cluster
+// tool (talosctl) is installed under bin/ by those targets. All credentials
+// (SSH keys, Talos and Kubernetes certificates) are generated at runtime
+// inside a temporary directory and removed afterwards; nothing secret is
+// committed or shipped to the test environment.
 package test
 
 import (
@@ -168,7 +168,6 @@ func provision() (*testEnv, error) {
 func deprovision(env *testEnv) {
 	_ = runMake("cluster-delete",
 		"TALOS_CLUSTER_NAME="+clusterName,
-		"KIND_CLUSTER_NAME="+kubeadmClusterName,
 		"NODE_CONTAINER_NAME="+nodeContainerName,
 		"NODE_NETWORK_NAME="+sshNetworkName,
 	)

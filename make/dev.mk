@@ -21,10 +21,6 @@ DEV_DIR ?= $(shell pwd)/.dev
 ## Resource names. The e2e suite overrides these to keep its runs isolated
 ## from a developer's environment.
 TALOS_CLUSTER_NAME ?= kboot-talos
-KIND_CLUSTER_NAME ?= kboot-kubeadm
-# The kind node image pins the Kubernetes version the join configuration is
-# validated against.
-KIND_NODE_IMAGE ?= kindest/node:v1.37.0
 NODE_CONTAINER_NAME ?= kboot-ubuntu
 NODE_NETWORK_NAME ?= $(NODE_CONTAINER_NAME)-network
 NODE_IMAGE ?= ubuntu:24.04
@@ -67,15 +63,6 @@ cluster-talos-delete: ## Destroy the Talos cluster and remove the containers, th
 	-$(DOCKER) network rm $(TALOS_CLUSTER_NAME) >/dev/null 2>&1 || true
 	-rm -rf $(HOME)/.talos/clusters/$(TALOS_CLUSTER_NAME)
 
-.PHONY: cluster-kubeadm
-cluster-kubeadm: cluster-kubeadm-delete kind ## Provision a kubeadm cluster with kind; writes its kubeconfig to DEV_DIR/kind-kubeconfig.
-	$(KIND) create cluster --name $(KIND_CLUSTER_NAME) --image $(KIND_NODE_IMAGE) --kubeconfig $(DEV_DIR)/kind-kubeconfig
-	@echo "kind cluster $(KIND_CLUSTER_NAME) ready: kubeconfig in $(DEV_DIR)/kind-kubeconfig"
-
-.PHONY: cluster-kubeadm-delete
-cluster-kubeadm-delete: ## Delete the kind cluster.
-	-$(KIND) delete cluster --name $(KIND_CLUSTER_NAME) >/dev/null 2>&1 || true
-
 .PHONY: node-ubuntu
 node-ubuntu: node-ubuntu-delete ## Start an Ubuntu container simulating a node to join, with the SSH credentials kboot needs in DEV_DIR/home and its address in DEV_DIR/node-address.
 	@mkdir -p $(DEV_DIR)/home/.ssh
@@ -104,7 +91,7 @@ node-ubuntu-delete: ## Remove the node container and its network.
 	-$(DOCKER) network rm $(NODE_NETWORK_NAME) >/dev/null 2>&1 || true
 
 .PHONY: cluster-delete
-cluster-delete: cluster-talos-delete cluster-kubeadm-delete node-ubuntu-delete ## Destroy every development cluster and node.
+cluster-delete: cluster-talos-delete node-ubuntu-delete ## Destroy every development cluster and node.
 
 ## Environment the run targets execute kboot with: the development cluster
 ## credentials and the SSH identity node-ubuntu generated.

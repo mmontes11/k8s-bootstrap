@@ -102,6 +102,6 @@ jobs:
           cache: true
 
       # The suite provisions the clusters and the node it tests with the
-      # make/dev.mk targets, which install talosctl and kind under bin/.
+      # make/dev.mk targets, which install talosctl under bin/.
       - name: Test
         run: make test

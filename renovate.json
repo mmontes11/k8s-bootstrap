@@ -36,14 +36,6 @@
 			"datasource": "github-tags",
 			"depName": "siderolabs/talos",
 			"versioning": "semver"
-		},
-		{
-			"description": "Bump the kind version pinned in make/deps.mk",
-			"matchFileNames": ["make/deps.mk"],
-			"matchStrings": ["KIND_VERSION \\?= (?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
-			"datasource": "github-tags",
-			"depName": "kubernetes-sigs/kind",
-			"versioning": "semver"
 		}
 	]
 }
