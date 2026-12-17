@@ -6,7 +6,7 @@ How to run the `kboot` join commands against local clusters, and how to reproduc
 
 - **Docker** — every cluster and node runs as a local container.
 - **Go** (the version of the `go` directive of `go.mod`) and **make**.
-- Nothing else: `talosctl` and `kind` are pinned in `make/deps.mk` and installed under `bin/` by the make targets.
+- Nothing else: `talosctl` is pinned in `make/deps.mk` and installed under `bin/` by the make targets.
 
 ## Quick start
 
@@ -25,7 +25,6 @@ All state lives in `.dev/` (gitignored; safe to delete between runs — every ta
 |---|---|
 | `cluster-talos` | A single-control-plane Talos cluster, publishing the Kubernetes API on `127.0.0.1:6443` and the Talos API on `127.0.0.1:50000`. The Docker network `kboot-talos` gets its subnet allocated by Docker itself, so it never overlaps with a network already on the machine. Writes the `talosconfig` and the `kubeconfig` to `.dev/`, rewritten for `127.0.0.1` (the versions talosctl generated are kept as `*.original`). |
 | `node-ubuntu` | An Ubuntu container running sshd on a dedicated Docker network — no host port is published, so it cannot collide with an SSH daemon on the machine. Generates the SSH credentials at runtime into `.dev/home/.ssh`, records the node host key in its `known_hosts` and the node address in `.dev/node-address`. |
-| `cluster-kubeadm` | A kind cluster (kubeadm) to validate generated join configurations against; kubeconfig in `.dev/kind-kubeconfig`. |
 | `run-talos` | `kboot join talos` against the development environment, with the `.dev/` credentials (`HOME`, `TALOSCONFIG` and `KUBECONFIG` pointed at `.dev/`). |
 | `cluster-delete` | Destroys all of the above. |
 
@@ -35,11 +34,10 @@ No LoadBalancer (MetalLB or similar) is needed: `kboot` talks to the API ports p
 
 ## Verifying the environment
 
-The kubeconfigs are standard, so a plain `kubectl` on the machine lists the nodes of the clusters that are provisioned — the Talos cluster and the kind cluster:
+The kubeconfig is standard, so a plain `kubectl` on the machine lists the nodes of the Talos cluster:
 
 ```bash
-kubectl --kubeconfig .dev/kubeconfig get nodes -o wide        # Talos cluster
-kubectl --kubeconfig .dev/kind-kubeconfig get nodes -o wide   # kind cluster
+kubectl --kubeconfig .dev/kubeconfig get nodes -o wide
 ```
 
 ```text
@@ -61,13 +59,12 @@ kubectl --kubeconfig .dev/kubeconfig get configmap kubeconfig-in-cluster -n kube
 DEV_DIR=/tmp/kboot-e2e
 make cluster-talos TALOS_CLUSTER_NAME=kboot-test DEV_DIR=$DEV_DIR
 make node-ubuntu NODE_CONTAINER_NAME=kboot-test-sshd NODE_NETWORK_NAME=kboot-test-ssh DEV_DIR=$DEV_DIR
-make cluster-kubeadm KIND_CLUSTER_NAME=kboot-kubeadm-test DEV_DIR=$DEV_DIR
 ```
 
-The suite then runs the `kboot` binary against that environment. `TEST_RETAIN=true make test` keeps the environment afterwards; tear it down with:
+The suite then runs the `kboot` binary against that environment — including the `join kubeadm` configuration, whose bootstrap handshake it validates against the same Talos cluster. `TEST_RETAIN=true make test` keeps the environment afterwards; tear it down with:
 
 ```bash
-make cluster-delete TALOS_CLUSTER_NAME=kboot-test KIND_CLUSTER_NAME=kboot-kubeadm-test NODE_CONTAINER_NAME=kboot-test-sshd NODE_NETWORK_NAME=kboot-test-ssh
+make cluster-delete TALOS_CLUSTER_NAME=kboot-test NODE_CONTAINER_NAME=kboot-test-sshd NODE_NETWORK_NAME=kboot-test-ssh
 ```
 
 ## Targeting another cluster (homelab)

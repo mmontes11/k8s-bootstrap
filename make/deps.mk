@@ -14,13 +14,11 @@ $(LOCALBIN):
 ## Tool Binaries
 GO ?= go
 DOCKER ?= docker
-KIND ?= $(LOCALBIN)/kind
 TALOSCTL ?= $(LOCALBIN)/talosctl
 GOLANGCI_LINT ?= $(LOCALBIN)/golangci-lint
 GORELEASER ?= $(LOCALBIN)/goreleaser
 
 ## Tool Versions
-KIND_VERSION ?= v0.33.0
 TALOSCTL_VERSION ?= v1.14.7
 GOLANGCI_LINT_VERSION ?= v1.60.1
 GORELEASER_VERSION ?= v2.2.0
@@ -31,13 +29,7 @@ GO_OS := $(shell $(GO) env GOOS)
 GO_ARCH := $(shell $(GO) env GOARCH)
 
 .PHONY: deps
-deps: kind talosctl ## Install the development dependencies (kind and talosctl).
-
-.PHONY: kind
-kind: $(KIND) ## Download kind locally if necessary.
-$(KIND): | $(LOCALBIN)
-	curl -fsSL "https://kind.sigs.k8s.io/dl/$(KIND_VERSION)/kind-$(GO_OS)-$(GO_ARCH)" -o $(KIND)
-	chmod +x $(KIND)
+deps: talosctl ## Install the development dependencies (talosctl).
 
 .PHONY: talosctl
 talosctl: $(TALOSCTL) ## Download talosctl locally if necessary.

@@ -14,51 +14,41 @@ import (
 	"net"
 	"path/filepath"
 	"regexp"
-	"sync"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	certificatesv1 "k8s.io/api/certificates/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/clientcmd"
 )
 
 const (
-	// kubeadmClusterName is the name of the kind cluster the generated join
-	// configuration is validated against: kind provisions its control plane
-	// with kubeadm, the tool under test.
-	kubeadmClusterName = "kboot-kubeadm-test"
 	// bootstrapNodeName is the node identity of the bootstrap CSR the spec
 	// creates with the derived token, the handshake a joining kubelet runs.
 	bootstrapNodeName = "kboot-e2e-node"
+
+	// bootstrapTokenGroup is the group the bootstrap token the command
+	// creates authenticates in: the group the node bootstrap ClusterRoles
+	// bind to.
+	bootstrapTokenGroup = "system:bootstrappers:kubeadm:default-node-token"
 )
 
 var (
 	// apiServerEndpointPattern matches the endpoint of a join configuration.
 	apiServerEndpointPattern = regexp.MustCompile(`apiServerEndpoint: "([^"]+)"`)
-
-	// kindOnce provisions the kind cluster the first spec that needs it runs,
-	// so the rest of the suite never pays for it and a provisioning failure
-	// fails only that spec.
-	kindOnce         sync.Once
-	kindKubeconfig   string
-	kindProvisionErr error
 )
 
-var _ = Describe("join kubeadm against a kubeadm cluster", func() {
+var _ = Describe("join kubeadm against a cluster", func() {
 	It("generates a join configuration the cluster accepts", func() {
-		kindOnce.Do(func() {
-			kindKubeconfig, kindProvisionErr = provisionKindCluster()
-		})
-		Expect(kindProvisionErr).NotTo(HaveOccurred(), "failed to provision the kind cluster")
-
-		By("generating the join configuration against the kind cluster")
+		By("generating the join configuration against the cluster")
 		configPath := filepath.Join(GinkgoT().TempDir(), "kubeadm-join.yaml")
 		result := runKubeadmTool([]string{
 			"--config-path", configPath,
-		}, "KUBECONFIG="+kindKubeconfig)
+		}, "KUBECONFIG="+env.kubeconfig)
 		Expect(result.exitCode).To(Equal(0), "stderr: %s", result.stderr)
 		Expect(result.stdout).To(ContainSubstring("Derived API server endpoint"))
 		joinConfig := readJoinConfig(configPath)
@@ -75,6 +65,9 @@ var _ = Describe("join kubeadm against a kubeadm cluster", func() {
 		Expect(endpoint[1]).To(HavePrefix(controlPlane + ":"))
 		Expect(endpointServesClusterCA(caPEM, endpoint[1])).To(Succeed())
 
+		By("setting up the bootstrap RBAC a kubeadm cluster has")
+		ensureBootstrapRBAC()
+
 		By("creating a kubelet bootstrap CSR with the derived token and getting it approved")
 		tokenMatch := bootstrapTokenPattern.FindStringSubmatch(joinConfig)
 		Expect(tokenMatch).NotTo(BeNil())
@@ -87,60 +80,87 @@ var _ = Describe("join kubeadm against a kubeadm cluster", func() {
 	})
 })
 
-// provisionKindCluster creates the kind cluster the acceptance spec runs
-// against with the development make target, and returns the path of its admin
-// kubeconfig.
-func provisionKindCluster() (string, error) {
-	if err := runMake("cluster-kubeadm",
-		"KIND_CLUSTER_NAME="+kubeadmClusterName,
-		"DEV_DIR="+env.workDir,
-	); err != nil {
-		return "", err
-	}
-	kubeconfig := filepath.Join(env.workDir, "kind-kubeconfig")
-	if err := waitForClusterCA(kubeconfig); err != nil {
-		return "", err
-	}
-	return kubeconfig, nil
-}
-
-// waitForClusterCA blocks until the kind cluster's RootCACertPublisher
-// publishes the kube-root-ca.crt ConfigMap the command derives the discovery
-// hash from: it appears a few seconds after the cluster is up.
-func waitForClusterCA(kubeconfig string) error {
-	restConfig, err := clientcmd.BuildConfigFromFlags("", kubeconfig)
-	if err != nil {
-		return err
-	}
-	clientset, err := kubernetes.NewForConfig(restConfig)
-	if err != nil {
-		return err
-	}
-	deadline := time.Now().Add(listenTimeout)
-	for time.Now().Before(deadline) {
-		_, err := clientset.CoreV1().ConfigMaps("kube-system").Get(
-			context.Background(), "kube-root-ca.crt", metav1.GetOptions{})
-		if err == nil {
-			return nil
-		}
-		time.Sleep(2 * time.Second)
-	}
-	return errors.New("the kube-root-ca.crt ConfigMap never appeared in the kind cluster")
-}
-
-// kindClientset builds the admin client of the kind cluster from its kubeconfig.
-func kindClientset() *kubernetes.Clientset {
-	restConfig, err := clientcmd.BuildConfigFromFlags("", kindKubeconfig)
+// clusterClientset builds the admin client of the cluster the join
+// configuration is validated against, from the kubeconfig the suite provisioned.
+func clusterClientset() *kubernetes.Clientset {
+	restConfig, err := clientcmd.BuildConfigFromFlags("", env.kubeconfig)
 	Expect(err).NotTo(HaveOccurred())
 	clientset, err := kubernetes.NewForConfig(restConfig)
 	Expect(err).NotTo(HaveOccurred())
 	return clientset
 }
 
+// ensureBootstrapRBAC creates the RBAC `kubeadm init` sets up for TLS
+// bootstrapping and that a cluster without kubeadm — the Talos control plane
+// the suite validates against — does not ship: the bootstrap token group
+// bound to the node-bootstrapper role, so the token can create a CSR, and to
+// the nodeclient role, so the csrapprover controller auto-approves it. The
+// roles are part of the API server's bootstrap policy; the spec creates them
+// only when the cluster does not have them.
+func ensureBootstrapRBAC() {
+	clientset := clusterClientset()
+	ensureClusterRole(clientset, "system:node-bootstrapper", []rbacv1.PolicyRule{{
+		APIGroups: []string{"certificates.k8s.io"},
+		Resources: []string{"certificatesigningrequests"},
+		Verbs:     []string{"create", "get", "list", "watch"},
+	}})
+	ensureClusterRole(clientset, "system:certificates.k8s.io:certificatesigningrequests:nodeclient", []rbacv1.PolicyRule{{
+		APIGroups: []string{"certificates.k8s.io"},
+		Resources: []string{"certificatesigningrequests/nodeclient"},
+		Verbs:     []string{"create"},
+	}})
+	ensureClusterRoleBinding(clientset, "kubeadm:kubelet-bootstrap", "system:node-bootstrapper")
+	ensureClusterRoleBinding(clientset, "kubeadm:node-autoapprove-bootstrap",
+		"system:certificates.k8s.io:certificatesigningrequests:nodeclient")
+}
+
+// ensureClusterRole creates the ClusterRole when the cluster does not have
+// it; the roles of the API server's bootstrap policy exist on every cluster,
+// so creation is the exceptional path.
+func ensureClusterRole(clientset *kubernetes.Clientset, name string, rules []rbacv1.PolicyRule) {
+	_, err := clientset.RbacV1().ClusterRoles().Get(context.Background(), name, metav1.GetOptions{})
+	if err == nil {
+		return
+	}
+	if !apierrors.IsNotFound(err) {
+		Expect(err).NotTo(HaveOccurred(), "error reading ClusterRole %s", name)
+	}
+	_, err = clientset.RbacV1().ClusterRoles().Create(context.Background(), &rbacv1.ClusterRole{
+		ObjectMeta: metav1.ObjectMeta{Name: name},
+		Rules:      rules,
+	}, metav1.CreateOptions{})
+	Expect(err).NotTo(HaveOccurred(), "error creating ClusterRole %s", name)
+}
+
+// ensureClusterRoleBinding creates the ClusterRoleBinding of the bootstrap
+// token group to the given ClusterRole when the cluster does not have it.
+func ensureClusterRoleBinding(clientset *kubernetes.Clientset, name, clusterRole string) {
+	_, err := clientset.RbacV1().ClusterRoleBindings().Get(context.Background(), name, metav1.GetOptions{})
+	if err == nil {
+		return
+	}
+	if !apierrors.IsNotFound(err) {
+		Expect(err).NotTo(HaveOccurred(), "error reading ClusterRoleBinding %s", name)
+	}
+	_, err = clientset.RbacV1().ClusterRoleBindings().Create(context.Background(), &rbacv1.ClusterRoleBinding{
+		ObjectMeta: metav1.ObjectMeta{Name: name},
+		Subjects: []rbacv1.Subject{{
+			Kind: rbacv1.GroupKind,
+			Name: bootstrapTokenGroup,
+		}},
+		RoleRef: rbacv1.RoleRef{
+			APIGroup: "rbac.authorization.k8s.io",
+			Kind:     "ClusterRole",
+			Name:     clusterRole,
+		},
+	}, metav1.CreateOptions{})
+	Expect(err).NotTo(HaveOccurred(), "error creating ClusterRoleBinding %s", name)
+}
+
 // clusterCACertPEM returns the cluster CA certificate, the one the command
 // hashes into the join configuration's caCertHashes.
 func clusterCACertPEM() []byte {
-	configMap, err := kindClientset().CoreV1().ConfigMaps("kube-system").Get(
+	configMap, err := clusterClientset().CoreV1().ConfigMaps("kube-system").Get(
 		context.Background(), "kube-root-ca.crt", metav1.GetOptions{})
 	Expect(err).NotTo(HaveOccurred())
 	Expect(configMap.Data["ca.crt"]).NotTo(BeEmpty())
@@ -194,10 +214,10 @@ func endpointServesClusterCA(caPEM []byte, endpoint string) error {
 }
 
 // bootstrapTokenClientset builds a client that authenticates with the given
-// bootstrap token only: the kind kubeconfig's client certificate would
+// bootstrap token only: the cluster kubeconfig's client certificate would
 // otherwise take precedence over the bearer token.
 func bootstrapTokenClientset(caPEM []byte, token string) (*kubernetes.Clientset, error) {
-	restConfig, err := clientcmd.BuildConfigFromFlags("", kindKubeconfig)
+	restConfig, err := clientcmd.BuildConfigFromFlags("", env.kubeconfig)
 	if err != nil {
 		return nil, err
 	}
@@ -296,9 +316,7 @@ func kubeletBootstrapCSR() (*certificatesv1.CertificateSigningRequest, error) {
 
 // bogusTokenCSRRejected verifies that a well-formed token the cluster has no
 // Secret for cannot create a bootstrap CSR: the acceptance the derived token
-// gets is the token's, not an open door. The kind cluster cannot use
-// abcdef.0123456789abcdef for this: kind's kubeadm init creates that exact
-// token to join its workers.
+// gets is the token's, not an open door.
 func bogusTokenCSRRejected(caPEM []byte) error {
 	clientset, err := bootstrapTokenClientset(caPEM, "zzzzzz.zzzzzzzzzzzzzzzz")
 	if err != nil {
