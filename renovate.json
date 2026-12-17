@@ -36,6 +36,13 @@
 			"datasource": "github-tags",
 			"depName": "siderolabs/talos",
 			"versioning": "semver"
+		},
+		{
+			"description": "Bump the Ubuntu node image pinned in make/dev.mk",
+			"matchFileNames": ["make/dev.mk"],
+			"matchStrings": ["NODE_IMAGE \\?= ubuntu:(?<currentValue>[\\d.]+)"],
+			"datasource": "docker",
+			"depName": "ubuntu"
 		}
 	]
 }
