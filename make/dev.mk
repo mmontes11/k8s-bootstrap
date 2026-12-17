@@ -101,16 +101,10 @@ cluster-delete: cluster-talos-delete node-ubuntu-delete ## Destroy every develop
 ## credentials and the SSH identity node-ubuntu generated.
 DEV_KBOOT_ENV = HOME=$(DEV_DIR)/home TALOSCONFIG=$(DEV_DIR)/talosconfig KUBECONFIG=$(DEV_DIR)/kubeconfig
 
-RUN_TALOS_FLAGS ?= --control-plane=$(CONTROL_PLANE) --target-node=$$(cat $(DEV_DIR)/node-address)
-
-# With the default flags the run targets the development environment, so check
-# it is provisioned and fail with an actionable error instead of a dial error
-# from kboot; an overridden RUN_TALOS_FLAGS targets another cluster and skips
-# the check.
 .PHONY: run-talos
-run-talos: build ## Run kboot join talos against the development environment (needs cluster-talos and node-ubuntu). Override with RUN_TALOS_FLAGS to target another cluster.
-ifeq ($(filter command line environment,$(origin RUN_TALOS_FLAGS)),)
-	@test -f $(DEV_DIR)/node-address || { echo "the development node is not provisioned: run make node-ubuntu first" >&2; exit 1; }
-	@bash -c 'exec 3<>/dev/tcp/$(CONTROL_PLANE)/6443' 2>/dev/null || { echo "the development Talos cluster is not reachable on $(CONTROL_PLANE):6443: run make cluster-talos first" >&2; exit 1; }
-endif
-	$(DEV_KBOOT_ENV) bin/kboot join talos $(RUN_TALOS_FLAGS)
+run-talos: build ## Run kboot join talos against the development environment (needs cluster-talos and node-ubuntu).
+	$(DEV_KBOOT_ENV) bin/kboot join talos --control-plane=$(CONTROL_PLANE) --target-node=$$(cat $(DEV_DIR)/node-address)
+
+.PHONY: run-kubeadm
+run-kubeadm: build ## Run kboot join kubeadm against the development environment (needs cluster-talos and node-ubuntu).
+	$(DEV_KBOOT_ENV) bin/kboot join kubeadm --config-path=$(DEV_DIR)/kubeadm-join.yaml --target-node=$$(cat $(DEV_DIR)/node-address) --target-path=/root/config/kubeadm-join.yaml
