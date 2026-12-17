@@ -20,6 +20,7 @@ The join commands **never execute the join remotely**: preparing the node is the
 - `test/` — the e2e suite (Ginkgo): provisions real clusters in Docker and runs `kboot` against them.
 - `make/deps.mk` — pinned tool versions and local installs under `bin/`.
 - `make/dev.mk` — the local development environment: clusters, node and run targets.
+- `docker/node/` — the Dockerfile `make node-ubuntu` builds the node image from.
 - `docs/development.md` — the development guide.
 
 ## Make targets
