@@ -171,7 +171,7 @@ func talosEndpoint(cfg *clientconfig.Config) (string, error) {
 		return "", fmt.Errorf("talosctl context %q not found", cfg.Context)
 	}
 	if len(talosContext.Endpoints) == 0 {
-		return "", nil
+		return "", errors.New("no endpoint is set in the talosctl context")
 	}
 	return talosContext.Endpoints[0], nil
 }
