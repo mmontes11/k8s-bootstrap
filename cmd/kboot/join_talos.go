@@ -13,6 +13,10 @@
 // Running it against an already-configured node is idempotent: the files
 // already in place are not copied again and the ConfigMap patch is skipped.
 //
+// The temporary directory holding the generated files — including the
+// kubelet client credentials — is removed once a real run is done; dry-run
+// mode keeps it so the files can be inspected.
+//
 // The global --dry-run flag generates the configuration files as usual but
 // performs no side effects: the copy to the target node and the ConfigMap
 // patch are skipped.
@@ -106,6 +110,12 @@ func runJoinTalos(cmd *cobra.Command, flags *joinTalosFlags) error {
 		return fmt.Errorf("error creating temporary directory: %w", err)
 	}
 	logger.Info("Using temporary directory", "path", configDir)
+
+	// The directory holds the kubelet client credentials: a real run removes
+	// it on every exit path; dry-run mode keeps it for inspection.
+	if !dryRun {
+		defer func() { _ = os.RemoveAll(configDir) }()
+	}
 
 	// Interrupting the command cancels the API calls it has in flight.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

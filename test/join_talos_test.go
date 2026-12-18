@@ -90,6 +90,11 @@ var _ = Describe("join talos", func() {
 		Expect(ok).To(BeTrue())
 		Expect(data["kubeconfig"]).To(ContainSubstring("https://" + controlPlane + ":6443"))
 		Expect(data["kubeconfig"]).NotTo(ContainSubstring("127.0.0.1:7445"))
+
+		By("removing the temporary directory holding the kubelet credentials")
+		configDir := loggedTempDir(result.stdout)
+		Expect(configDir).NotTo(BeEmpty(), "stdout: %s", result.stdout)
+		Expect(configDir).NotTo(BeAnExistingFile())
 	})
 
 	It("is idempotent: running it again against an already-configured node has no side effects", func() {
@@ -130,12 +135,7 @@ var _ = Describe("join talos", func() {
 		Expect(result.exitCode).To(Equal(0), "stderr: %s", result.stderr)
 
 		By("generating the configuration files in the temporary directory")
-		configDir := ""
-		for _, line := range splitLines(result.stdout) {
-			if idx := strings.Index(line, `msg="Using temporary directory" path=`); idx >= 0 {
-				configDir = strings.TrimSpace(line[idx+len(`msg="Using temporary directory" path=`):])
-			}
-		}
+		configDir := loggedTempDir(result.stdout)
 		Expect(configDir).NotTo(BeEmpty(), "stdout: %s", result.stdout)
 		for _, name := range []string{
 			"kubelet.conf", "bootstrap-kubelet.conf", "ca.crt", "config.yaml", "20-talos.conf",
@@ -231,6 +231,17 @@ var _ = Describe("join talos", func() {
 		Expect(result.stderr).To(ContainSubstring("Error: error reading kubeconfig-in-cluster ConfigMap"))
 	})
 })
+
+// loggedTempDir returns the temporary directory the command logged it
+// generated the configuration files in, or "" when it logged none.
+func loggedTempDir(stdout string) string {
+	for _, line := range splitLines(stdout) {
+		if idx := strings.Index(line, `msg="Using temporary directory" path=`); idx >= 0 {
+			return strings.TrimSpace(line[idx+len(`msg="Using temporary directory" path=`):])
+		}
+	}
+	return ""
+}
 
 // freshHome creates an empty fake HOME, optionally seeded with the recorded
 // host key, for the specs that exercise SSH credential failures.
