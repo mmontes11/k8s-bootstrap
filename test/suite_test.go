@@ -37,8 +37,8 @@ import (
 const (
 	// clusterName is the fixed name of the Docker Talos cluster; the -test
 	// suffix keeps the suite isolated from the development environment (whose
-	// cluster is named kboot). The provisioning targets remove the leftovers
-	// of a previous run of the same name before provisioning.
+	// cluster is named kboot-talos). The provisioning targets remove the
+	// leftovers of a previous run of the same name before provisioning.
 	clusterName = "kboot-test"
 	// controlPlane is the address the suite publishes the Kubernetes API and
 	// the Talos API on.
