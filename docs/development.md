@@ -20,7 +20,7 @@ make cluster-delete  # tear everything down
 
 ## The development environment
 
-All state lives in `.dev/` (gitignored; safe to delete between runs — every target regenerates what it needs):
+All state lives in `.dev/` (gitignored; every target regenerates what it needs, so each target is safe to re-run on top of a previous run, and safe to wipe between runs):
 
 | Target | What it provisions |
 |---|---|

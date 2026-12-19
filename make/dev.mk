@@ -58,12 +58,17 @@ cluster-talos: cluster-talos-delete talosctl ## Provision a single-control-plane
 	@mv $(DEV_DIR)/talosconfig.generated $(DEV_DIR)/talosconfig
 	@echo "Talos cluster $(TALOS_CLUSTER_NAME) ready: talosconfig and kubeconfig in $(DEV_DIR)"
 
+# talosctl refuses to overwrite an existing kubeconfig file, so the cluster
+# configs a previous cluster-talos run wrote to DEV_DIR are removed here too:
+# leaving them behind fails the next run and mixes stale credentials with the
+# new cluster.
 .PHONY: cluster-talos-delete
 cluster-talos-delete: ## Destroy the Talos cluster and remove the containers, the network and the state it left behind.
 	-$(TALOSCTL) cluster destroy --name $(TALOS_CLUSTER_NAME) >/dev/null 2>&1 || true
 	@for id in $$($(DOCKER) ps -aq --filter name=$(TALOS_CLUSTER_NAME)); do $(DOCKER) rm -f $$id >/dev/null; done
 	-$(DOCKER) network rm $(TALOS_CLUSTER_NAME) >/dev/null 2>&1 || true
 	-rm -rf $(HOME)/.talos/clusters/$(TALOS_CLUSTER_NAME)
+	-rm -f $(DEV_DIR)/kubeconfig* $(DEV_DIR)/talosconfig*
 
 .PHONY: node-ubuntu
 node-ubuntu: node-ubuntu-delete ## Start an Ubuntu container simulating a node to join, with the SSH credentials kboot needs in DEV_DIR/home and its address in DEV_DIR/node-address.
