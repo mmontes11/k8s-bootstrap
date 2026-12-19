@@ -116,6 +116,10 @@ cluster-delete: cluster-talos-delete node-ubuntu-delete ## Destroy every develop
 ## credentials and the SSH identity node-ubuntu generated.
 DEV_KBOOT_ENV = HOME=$(DEV_DIR)/home TALOSCONFIG=$(DEV_DIR)/talosconfig KUBECONFIG=$(DEV_DIR)/kubeconfig
 
+.PHONY: cluster-info
+cluster-info: ## Print the KUBECONFIG and TALOSCONFIG paths of the development cluster, ready to export.
+	@echo "KUBECONFIG=$(abspath $(DEV_DIR)/kubeconfig) TALOSCONFIG=$(abspath $(DEV_DIR)/talosconfig)"
+
 .PHONY: run-talos
 run-talos: build ## Run kboot join talos against the development environment (needs cluster-talos and node-ubuntu).
 	$(DEV_KBOOT_ENV) bin/kboot join talos --control-plane=$(CONTROL_PLANE) --target-node=$$(cat $(DEV_DIR)/node-address)

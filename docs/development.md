@@ -28,6 +28,7 @@ All state lives in `.dev/` (gitignored; every target regenerates what it needs, 
 | `node-ubuntu` | An Ubuntu container running sshd on a dedicated Docker network — no host port is published, so it cannot collide with an SSH daemon on the machine. The image is built from `docker/node/Dockerfile`, so sshd and its dependencies are installed at build time, not at startup. Generates the SSH credentials at runtime into `.dev/home/.ssh`, records the node host key in its `known_hosts` and the node address in `.dev/node-address`. |
 | `run-talos` | `kboot join talos` against the development environment, with the `.dev/` credentials (`HOME`, `TALOSCONFIG` and `KUBECONFIG` pointed at `.dev/`). |
 | `run-kubeadm` | `kboot join kubeadm` against the development environment, with the `.dev/` credentials; writes the join configuration to `.dev/kubeadm-join.yaml` and copies it to the node. |
+| `cluster-info` | Prints the `KUBECONFIG` and `TALOSCONFIG` paths of the development environment, ready to export. |
 | `cluster-delete` | Destroys all of the above and removes `.dev/`, so the next run starts from a clean state. |
 
 The node is never joined to a cluster: the `kboot` join commands **prepare** a node — they copy the kubelet/kubeadm configuration files and patch the `kubeconfig-in-cluster` ConfigMap — and running the actual join stays an operator step. The development environment behaves the same way: after `make run-talos` the node holds everything a joining kubelet needs, but it does not join by itself.
