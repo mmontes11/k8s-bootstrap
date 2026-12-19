@@ -19,7 +19,6 @@ kubeadm init --config=config/kubeadm-init.yaml
 
 post_install_scripts=(
   "scripts/cli.sh"
-  "scripts/join-config.sh"
 )
 
 for i in "${!post_install_scripts[@]}"; do

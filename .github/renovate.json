@@ -1,32 +1,75 @@
 {
-  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended"
-  ],
-  "customManagers": [
-    {
-      "customType": "regex",
-      "managerFilePatterns": [
-        "/^bootstrap\\.sh$/"
-      ],
-      "matchStrings": [
-        "PROMETHEUS_VERSION=\"(?<currentValue>[^\"]+)\""
-      ],
-      "datasourceTemplate": "helm",
-      "packageNameTemplate": "kube-prometheus-stack",
-      "registryUrlTemplate": "https://prometheus-community.github.io/helm-charts"
-    },
-    {
-      "customType": "regex",
-      "managerFilePatterns": [
-        "/^bootstrap\\.sh$/"
-      ],
-      "matchStrings": [
-        "CILIUM_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
-      ],
-      "datasourceTemplate": "helm",
-      "packageNameTemplate": "cilium",
-      "registryUrlTemplate": "https://helm.cilium.io"
-    }
-  ]
+	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
+	"extends": ["config:recommended"],
+	"packageRules": [
+		{
+			"description": "Auto-merge the patch and minor updates of the Go modules, the CI actions and the pinned tools; the major ones need a manual review",
+			"matchManagers": ["gomod", "github-actions", "regex"],
+			"matchUpdateTypes": ["patch", "minor"],
+			"automerge": true
+		}
+	],
+	"regexManagers": [
+		{
+			"description": "Bump the golangci-lint version pinned in make/deps.mk and the CI workflow",
+			"matchFileNames": ["make/deps.mk", ".github/workflows/ci.yml"],
+			"matchStrings": [
+				"GOLANGCI_LINT_VERSION \\?= (?<currentValue>v\\d+\\.\\d+\\.\\d+)",
+				"GOLANGCI_VERSION: \"(?<currentValue>v\\d+\\.\\d+\\.\\d+)\""
+			],
+			"datasource": "github-tags",
+			"depName": "golangci/golangci-lint",
+			"versioning": "semver"
+		},
+		{
+			"description": "Bump the goreleaser version pinned in make/deps.mk and the release workflow",
+			"matchFileNames": ["make/deps.mk", ".github/workflows/release.yml"],
+			"matchStrings": [
+				"GORELEASER_VERSION \\?= (?<currentValue>v\\d+\\.\\d+\\.\\d+)",
+				"GORELEASER_VERSION: \"(?<currentValue>v\\d+\\.\\d+\\.\\d+)\""
+			],
+			"datasource": "github-tags",
+			"depName": "goreleaser/goreleaser",
+			"versioning": "semver"
+		},
+		{
+			"description": "Bump the talosctl version pinned in make/deps.mk",
+			"matchFileNames": ["make/deps.mk"],
+			"matchStrings": ["TALOSCTL_VERSION \\?= (?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
+			"datasource": "github-tags",
+			"depName": "siderolabs/talos",
+			"versioning": "semver"
+		},
+		{
+			"description": "Bump the ginkgo CLI version pinned in make/deps.mk",
+			"matchFileNames": ["make/deps.mk"],
+			"matchStrings": ["GINKGO_VERSION \\?= (?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
+			"datasource": "github-tags",
+			"depName": "onsi/ginkgo",
+			"versioning": "semver"
+		},
+		{
+			"description": "Bump the Ubuntu node image pinned in make/dev.mk",
+			"matchFileNames": ["make/dev.mk"],
+			"matchStrings": ["NODE_IMAGE \\?= ubuntu:(?<currentValue>[\\d.]+)"],
+			"datasource": "docker",
+			"depName": "ubuntu"
+		},
+		{
+			"description": "Bump the kube-prometheus-stack chart version pinned in bootstrap.sh",
+			"matchFileNames": ["bootstrap.sh"],
+			"matchStrings": ["PROMETHEUS_VERSION=\"(?<currentValue>[^\"]+)\""],
+			"datasource": "helm",
+			"depName": "kube-prometheus-stack",
+			"registryUrls": ["https://prometheus-community.github.io/helm-charts"]
+		},
+		{
+			"description": "Bump the cilium chart version pinned in bootstrap.sh",
+			"matchFileNames": ["bootstrap.sh"],
+			"matchStrings": ["CILIUM_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"],
+			"datasource": "helm",
+			"depName": "cilium",
+			"registryUrls": ["https://helm.cilium.io"]
+		}
+	]
 }
