@@ -36,8 +36,18 @@ CONTROL_PLANE ?= 127.0.0.1
 # talos.owned and talos.cluster.name) whose subnet matches --subnet. Creating
 # the network up front, without a subnet, lets Docker allocate a free pool
 # itself, and the ownership labels make talosctl re-use it.
+#
+# The target checks the API ports it publishes before creating anything, so a
+# port already taken by another process fails fast instead of leaving a
+# half-created cluster behind.
 .PHONY: cluster-talos
 cluster-talos: cluster-talos-delete talosctl ## Provision a single-control-plane Talos cluster in Docker; writes the talosconfig and the kubeconfig, rewritten for $(CONTROL_PLANE), to DEV_DIR.
+	@for port in 6443 50000; do \
+		if (exec 3<>/dev/tcp/$(CONTROL_PLANE)/$$port) 2>/dev/null; then \
+			echo "port $$port on $(CONTROL_PLANE) is already in use: stop whatever is bound to it (a leftover cluster? run 'make cluster-delete') and retry" >&2; \
+			exit 1; \
+		fi; \
+	done
 	$(DOCKER) network create \
 		--label talos.owned=true \
 		--label talos.cluster.name=$(TALOS_CLUSTER_NAME) \

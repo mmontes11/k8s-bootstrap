@@ -32,7 +32,7 @@ All state lives in `.dev/` (gitignored; every target regenerates what it needs, 
 
 The node is never joined to a cluster: the `kboot` join commands **prepare** a node — they copy the kubelet/kubeadm configuration files and patch the `kubeconfig-in-cluster` ConfigMap — and running the actual join stays an operator step. The development environment behaves the same way: after `make run-talos` the node holds everything a joining kubelet needs, but it does not join by itself.
 
-No LoadBalancer (MetalLB or similar) is needed: `kboot` talks to the API ports published on `127.0.0.1` directly.
+No LoadBalancer (MetalLB or similar) is needed: `kboot` talks to the API ports published on `127.0.0.1` directly. `cluster-talos` checks `127.0.0.1:6443` and `127.0.0.1:50000` before provisioning anything and fails immediately if either is already in use, so a conflicting cluster or process cannot leave a half-created cluster behind.
 
 ## Verifying the environment
 
