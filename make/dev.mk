@@ -84,7 +84,7 @@ cluster-talos-delete: ## Destroy the Talos cluster and remove the containers, th
 node-ubuntu: node-ubuntu-delete ## Start an Ubuntu container simulating a node to join, with the SSH credentials kboot needs in DEV_DIR/home and its address in DEV_DIR/node-address.
 	@mkdir -p $(DEV_DIR)/home/.ssh
 	$(DOCKER) network create $(NODE_NETWORK_NAME) >/dev/null
-	$(DOCKER) build --build-arg NODE_IMAGE=$(NODE_IMAGE) -t $(NODE_IMAGE_BUILT) -f docker/node/Dockerfile docker/node >/dev/null
+	$(DOCKER) build --build-arg NODE_IMAGE=$(NODE_IMAGE) -t $(NODE_IMAGE_BUILT) -f docker/node/Dockerfile docker/node
 	$(DOCKER) run -d --name $(NODE_CONTAINER_NAME) --network $(NODE_NETWORK_NAME) $(NODE_IMAGE_BUILT)
 	@echo "Waiting for the node sshd to listen on port 22..."
 	@deadline=$$(($$(date +%s) + 300)); \
