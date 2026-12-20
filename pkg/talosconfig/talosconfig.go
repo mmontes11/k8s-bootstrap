@@ -30,8 +30,8 @@ func NewKubeletConfig(clusterDomain string, clusterDNS []string) (string, error)
 		return "", fmt.Errorf("error rendering clusterDNS: %v", err)
 	}
 
-	tpl := createTpl("kubelet-configuration", `kind: KubeletConfiguration
-apiVersion: kubelet.config.k8s.io/v1beta1
+	tpl := createTpl("kubelet-configuration", `apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
 authentication:
   anonymous:
     enabled: false

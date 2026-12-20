@@ -18,8 +18,8 @@ func TestNewKubeletConfig(t *testing.T) {
 			name:          "cluster domain and DNS servers",
 			clusterDomain: "cluster.local",
 			clusterDNS:    []string{"10.43.0.10"},
-			wantConfig: `kind: KubeletConfiguration
-apiVersion: kubelet.config.k8s.io/v1beta1
+			wantConfig: `apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
 authentication:
   anonymous:
     enabled: false
@@ -43,8 +43,8 @@ serverTLSBootstrap: true
 			name:          "multiple DNS servers",
 			clusterDomain: "cluster.local",
 			clusterDNS:    []string{"10.43.0.10", "10.43.0.20"},
-			wantConfig: `kind: KubeletConfiguration
-apiVersion: kubelet.config.k8s.io/v1beta1
+			wantConfig: `apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
 authentication:
   anonymous:
     enabled: false
@@ -68,8 +68,8 @@ serverTLSBootstrap: true
 		{
 			name:          "empty cluster domain and DNS servers",
 			clusterDomain: "",
-			wantConfig: `kind: KubeletConfiguration
-apiVersion: kubelet.config.k8s.io/v1beta1
+			wantConfig: `apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
 authentication:
   anonymous:
     enabled: false
