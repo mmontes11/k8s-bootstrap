@@ -4,6 +4,7 @@ changelog:
 builds:
   - id: kboot
     main: .
+    binary: kboot
     env:
       - CGO_ENABLED=0
     goos:
