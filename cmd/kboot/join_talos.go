@@ -214,11 +214,11 @@ func generateKubeletFiles(ctx context.Context, talosClient *talosclient.Client, 
 		return err
 	}
 
-	kubeletServiceDropIn, err := talosconfig.NewKubeletSystemdConfig(kubeletExtraArgs)
+	kubeletSystemdConfig, err := talosconfig.NewKubeletSystemdConfig(kubeletExtraArgs)
 	if err != nil {
 		return err
 	}
-	if err := writeFile(filepath.Join(configDir, "20-talos.conf"), kubeletServiceDropIn); err != nil {
+	if err := writeFile(filepath.Join(configDir, "20-talos.conf"), kubeletSystemdConfig); err != nil {
 		return err
 	}
 	return nil
