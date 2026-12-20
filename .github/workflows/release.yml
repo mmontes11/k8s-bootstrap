@@ -8,6 +8,13 @@ on:
 env:
   GORELEASER_VERSION: "v2.2.0"
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
 jobs:
   goreleaser:
     name: Goreleaser
@@ -25,6 +32,6 @@ jobs:
         uses: goreleaser/goreleaser-action@v6
         with:
           version: ${{ env.GORELEASER_VERSION }}
-          args: release
+          args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
