@@ -20,7 +20,7 @@ GORELEASER ?= $(LOCALBIN)/goreleaser
 GINKGO ?= $(LOCALBIN)/ginkgo
 
 ## Tool Versions
-TALOSCTL_VERSION ?= v1.14.7
+TALOSCTL_VERSION ?= v1.15.0
 GOLANGCI_LINT_VERSION ?= v1.64.8
 GORELEASER_VERSION ?= v2.20.7
 # Keep the Ginkgo CLI at the version of the Ginkgo library go.mod declares.
