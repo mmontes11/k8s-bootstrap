@@ -22,7 +22,7 @@ GINKGO ?= $(LOCALBIN)/ginkgo
 ## Tool Versions
 TALOSCTL_VERSION ?= v1.14.7
 GOLANGCI_LINT_VERSION ?= v1.64.8
-GORELEASER_VERSION ?= v2.2.0
+GORELEASER_VERSION ?= v2.20.7
 # Keep the Ginkgo CLI at the version of the Ginkgo library go.mod declares.
 GINKGO_VERSION ?= v2.28.0
 # Module-less `go install` invocations ignore the go directive in go.mod, so pin
