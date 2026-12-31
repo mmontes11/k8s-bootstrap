@@ -21,7 +21,7 @@ GINKGO ?= $(LOCALBIN)/ginkgo
 
 ## Tool Versions
 TALOSCTL_VERSION ?= v1.15.0
-GOLANGCI_LINT_VERSION ?= v1.64.8
+GOLANGCI_LINT_VERSION ?= v2.16.0
 GORELEASER_VERSION ?= v2.20.7
 # Keep the Ginkgo CLI at the version of the Ginkgo library go.mod declares.
 GINKGO_VERSION ?= v2.28.0
